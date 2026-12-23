@@ -20,7 +20,6 @@
 #define WARP_OP_STAR_EXIT     0x11
 #define WARP_OP_DEATH         0x12
 #define WARP_OP_WARP_FLOOR    0x13
-#define WARP_OP_GAME_OVER     0x14
 #define WARP_OP_CREDITS_END   0x15
 #define WARP_OP_DEMO_NEXT     0x16
 #define WARP_OP_CREDITS_START 0x17
@@ -104,7 +103,6 @@ extern struct HudDisplay gHudDisplay;
 extern s8 gShouldNotPlayCastleMusic;
 
 enum HUDDisplayFlag {
-    HUD_DISPLAY_FLAG_LIVES = 0x0001,
     HUD_DISPLAY_FLAG_COIN_COUNT = 0x0002,
     HUD_DISPLAY_FLAG_STAR_COUNT = 0x0004,
     HUD_DISPLAY_FLAG_CAMERA_AND_POWER = 0x0008,
@@ -114,7 +112,7 @@ enum HUDDisplayFlag {
     HUD_DISPLAY_FLAG_EMPHASIZE_POWER = 0x8000,
 
     HUD_DISPLAY_NONE = 0x0000,
-    HUD_DISPLAY_DEFAULT = HUD_DISPLAY_FLAG_LIVES | HUD_DISPLAY_FLAG_COIN_COUNT | HUD_DISPLAY_FLAG_CAMERA_AND_POWER | HUD_DISPLAY_FLAG_KEYS | HUD_DISPLAY_FLAG_UNKNOWN_0020
+    HUD_DISPLAY_DEFAULT = HUD_DISPLAY_FLAG_COIN_COUNT | HUD_DISPLAY_FLAG_CAMERA_AND_POWER | HUD_DISPLAY_FLAG_KEYS | HUD_DISPLAY_FLAG_UNKNOWN_0020
 };
 
 
@@ -128,6 +126,7 @@ s32 lvl_init_or_update(s16 initOrUpdate, UNUSED s32 unused);
 s32 lvl_init_from_save_file(UNUSED s16 arg0, s32 levelNum);
 s32 lvl_set_current_level(UNUSED s16 arg0, s32 levelNum);
 s32 lvl_play_the_end_screen_sound(UNUSED s16 arg0, UNUSED s32 arg1);
+s32 credits_end_wait_for_reset(void);
 void basic_update(UNUSED s16 *arg);
 struct WarpNode *get_painting_warp_node(void);
 void reject_mario_from_locked_third_floor_alcove(struct MarioState *m);

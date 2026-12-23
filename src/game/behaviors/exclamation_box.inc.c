@@ -68,6 +68,14 @@ static bool exclamation_box_unlocked(void) {
     if (!exclamation_box_one_up_unlocked() || !exclamation_box_coin_unlocked()) {
         return false;
     }
+    if (o->oBehParams2ndByte == 3
+        && !SM64AP_HaveLevelFeature(SM64AP_LEVEL_FEATURE_KOOPA_SHELL_BLOCK, gCurrLevelNum)) {
+        return false;
+    }
+    if (o->oBehParams2ndByte >= 8 && o->oBehParams2ndByte <= 14
+        && !SM64AP_HaveLevelFeature(SM64AP_LEVEL_FEATURE_STAR_BLOCK, gCurrLevelNum)) {
+        return false;
+    }
     return o->oBehParams2ndByte >= 3
         || SM64AP_HaveCap(D_8032F0C0[o->oBehParams2ndByte]);
 }
@@ -171,6 +179,9 @@ void exclamation_box_spawn_contents(struct Struct802C0DF0 *a0, u8 a1) {
             }
 
             sp1C = spawn_object(o, a0->model, a0->behavior);
+            if (a0->behavior == bhvThreeCoinsSpawn || a0->behavior == bhvTenCoinsSpawn) {
+                SM64AP_PreserveInheritedPermanentCoinSource(sp1C);
+            }
             if (a0->model == MODEL_1UP) {
                 sp1C->o1UpApLocationId = oneUpLocId;
             }

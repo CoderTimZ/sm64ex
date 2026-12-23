@@ -71,9 +71,11 @@ Gfx *geo_update_projectile_pos_from_parent(s32 callContext, UNUSED struct GraphN
 Gfx *geo_update_layer_transparency(s32 callContext, struct GraphNode *node, UNUSED void *context);
 #ifdef AVOID_UB
 Gfx *geo_switch_anim_state(s32 callContext, struct GraphNode *node, UNUSED void *context);
+Gfx *geo_switch_exclamation_box_state(s32 callContext, struct GraphNode *node, UNUSED void *context);
 Gfx *geo_switch_area(s32 callContext, struct GraphNode *node, UNUSED void *context);
 #else
 Gfx *geo_switch_anim_state(s32 callContext, struct GraphNode *node);
+Gfx *geo_switch_exclamation_box_state(s32 callContext, struct GraphNode *node);
 Gfx *geo_switch_area(s32 callContext, struct GraphNode *node);
 #endif
 void obj_update_pos_from_parent_transformation(Mat4 a0, struct Object *a1);
@@ -192,7 +194,11 @@ void cur_obj_set_hitbox_radius_and_height(f32 radius, f32 height);
 void cur_obj_set_hurtbox_radius_and_height(f32 radius, f32 height);
 void obj_spawn_loot_blue_coins(struct Object *obj, s32 numCoins, f32 sp28, s16 posJitter);
 void obj_spawn_loot_yellow_coins(struct Object *obj, s32 numCoins, f32 sp28);
+void obj_spawn_whomp_loot_yellow_coins(struct Object *obj, s32 numCoins, f32 sp28);
 void obj_collect_loot_coins_without_contact(struct Object *obj, s32 numCoins);
+s32 obj_reached_mario_death_surface(struct Object *obj, s32 isGrounded);
+s32 obj_reached_mario_death_surface_with_floor(struct Object *obj, struct Surface *floor,
+                                               f32 floorHeight, s32 isGrounded);
 void cur_obj_spawn_loot_coin_at_mario_pos(void);
 s32 cur_obj_advance_looping_anim(void);
 s32 cur_obj_resolve_wall_collisions(void);

@@ -1127,7 +1127,7 @@ s32 drop_and_set_mario_action(struct MarioState *m, u32 action, u32 actionArg) {
  * Increment Mario's hurt counter and set a new action.
  */
 s32 hurt_and_set_mario_action(struct MarioState *m, u32 action, u32 actionArg, s16 hurtCounter) {
-    m->hurtCounter = hurtCounter;
+    m->hurtCounter = SM64AP_ApplyDamageDodge(hurtCounter);
 
     return set_mario_action(m, action, actionArg);
 }
@@ -1509,7 +1509,7 @@ void update_mario_health(struct MarioState *m) {
         if (((u32) m->healCounter | (u32) m->hurtCounter) == 0) {
             if ((m->input & INPUT_IN_POISON_GAS) && ((m->action & ACT_FLAG_INTANGIBLE) == 0)) {
                 if (((m->flags & MARIO_METAL_CAP) == 0) && (gDebugLevelSelect == 0)) {
-                    m->health -= 4;
+                    m->health -= SM64AP_ScaleUnderwaterHealthDrain(4);
                 }
             } else {
                 if ((m->action & ACT_FLAG_SWIMMING) && ((m->action & ACT_FLAG_INTANGIBLE) == 0)) {
@@ -1519,10 +1519,13 @@ void update_mario_health(struct MarioState *m) {
                     // when in snow terrains lose 3 health.
                     // If using the debug level select, do not lose any HP to water.
                     if ((m->pos[1] >= (m->waterLevel - 140)) && !terrainIsSnow) {
+                        SM64AP_ResetUnderwaterBreathTimer();
                         m->health += 0x1A;
                     } else if (gDebugLevelSelect == 0) {
-                        m->health -= (terrainIsSnow ? 3 : 1);
+                        m->health -= SM64AP_ScaleUnderwaterHealthDrain(terrainIsSnow ? 3 : 1);
                     }
+                } else {
+                    SM64AP_ResetUnderwaterBreathTimer();
                 }
             }
         }
@@ -1802,8 +1805,6 @@ s32 execute_mario_action(UNUSED struct Object *o) {
         if (Cheats.GodMode)
             gMarioState->health = 0x880;
 
-        if (Cheats.InfiniteLives && gMarioState->numLives < 99)
-            gMarioState->numLives += 1;
 
         if (Cheats.SuperSpeed && gMarioState->forwardVel > 0)
             gMarioState->forwardVel += 100;
@@ -1867,16 +1868,22 @@ s32 execute_mario_action(UNUSED struct Object *o) {
         update_mario_info_for_cam(gMarioState);
         mario_update_hitbox_and_cap_model(gMarioState);
 
+        if (Cheats.EnableCheats && Cheats.ShowVerticalWind && SM64AP_HaveVerticalWind(gCurrLevelNum)) {
+            spawn_vertical_wind_debug_particles(gCurrLevelNum, gCurrAreaIndex);
+        }
+
         // Both of the wind handling portions play wind audio only in
         // non-Japanese releases.
-        if (gMarioState->floor->type == SURFACE_HORIZONTAL_WIND) {
+        if (gMarioState->floor->type == SURFACE_HORIZONTAL_WIND
+            && SM64AP_HaveHorizontalWind(gCurrLevelNum)) {
             spawn_wind_particles(0, (gMarioState->floor->force << 8));
 #ifndef VERSION_JP
             play_sound(SOUND_ENV_WIND2, gMarioState->marioObj->header.gfx.cameraToObject);
 #endif
         }
 
-        if (gMarioState->floor->type == SURFACE_VERTICAL_WIND) {
+        if (gMarioState->floor->type == SURFACE_VERTICAL_WIND
+            && SM64AP_HaveVerticalWind(gCurrLevelNum)) {
             spawn_wind_particles(1, 0);
 #ifndef VERSION_JP
             play_sound(SOUND_ENV_WIND2, gMarioState->marioObj->header.gfx.cameraToObject);
@@ -1919,7 +1926,11 @@ void init_mario(void) {
     } else if (save_file_get_flags()
                & (SAVE_FLAG_CAP_ON_GROUND | SAVE_FLAG_CAP_ON_KLEPTO | SAVE_FLAG_CAP_ON_UKIKI
                   | SAVE_FLAG_CAP_ON_MR_BLIZZARD)) {
-        switch(save_file_get_cap_level()) {
+        u32 capLossFlags = save_file_get_flags();
+        if (!SM64AP_LostHatHolderAvailable(save_file_get_cap_level(), capLossFlags)) {
+            gMarioState->flags = (MARIO_CAP_ON_HEAD | MARIO_NORMAL_CAP);
+            sm64ap_clear_cap_loss_flags();
+        } else switch(save_file_get_cap_level()) {
             case LEVEL_SSL:
             case LEVEL_SL:
             case LEVEL_TTM:

@@ -57,7 +57,7 @@ void bhv_1up_interact(void) {
     if (obj_check_if_collided_with_object(o, gMarioObject) == 1) {
         play_sound(SOUND_GENERAL_COLLECT_1UP, gDefaultSoundArgs);
         if (!SM64AP_CollectOneUp(o->o1UpApLocationId)) {
-            gMarioState->numLives++;
+            gMarioState->healCounter = 32;
         }
         o->activeFlags = ACTIVE_FLAG_DEACTIVATED;
     }
@@ -72,7 +72,7 @@ static void bhv_1up_collect_without_contact(void) {
 
     play_sound(SOUND_GENERAL_COLLECT_1UP, gDefaultSoundArgs);
     if (!SM64AP_CollectOneUp(o->o1UpApLocationId)) {
-        gMarioState->numLives++;
+        gMarioState->healCounter = 32;
     }
     o->activeFlags = ACTIVE_FLAG_DEACTIVATED;
 }
@@ -82,35 +82,9 @@ static bool bhv_1up_collect_on_no_despawn_floor(s16 collisionFlags) {
         return false;
     }
 
-    if (sObjFloor != NULL && sObjFloor->type == SURFACE_DEATH_PLANE
-        && o->oPosY < o->oFloorHeight + 2048.0f) {
+    if (obj_reached_mario_death_surface(o, collisionFlags & OBJ_COL_FLAG_GROUNDED)) {
         bhv_1up_collect_without_contact();
         return true;
-    }
-
-    if (sObjFloor == NULL && o->oPosY <= -10000.0f) {
-        bhv_1up_collect_without_contact();
-        return true;
-    }
-
-    if (!(collisionFlags & OBJ_COL_FLAG_GROUNDED)) {
-        return false;
-    }
-
-    if (sObjFloor != NULL) {
-        if (SURFACE_IS_LETHAL_QUICKSAND(sObjFloor->type)) {
-            bhv_1up_collect_without_contact();
-            return true;
-        }
-
-        switch (sObjFloor->type) {
-            case SURFACE_BURNING:
-            case SURFACE_DEATH_PLANE:
-                bhv_1up_collect_without_contact();
-                return true;
-            default:
-                break;
-        }
     }
 
     return false;
@@ -118,6 +92,7 @@ static bool bhv_1up_collect_on_no_despawn_floor(s16 collisionFlags) {
 
 void bhv_1up_common_init(void) {
     bhv_1up_assign_ap_location();
+    o->oFlags |= OBJ_FLAG_PERSISTENT_RESPAWN;
     if (SM64AP_ShouldSuppressOneUp(o->o1UpApLocationId)) {
         o->activeFlags = ACTIVE_FLAG_DEACTIVATED;
         return;
@@ -389,8 +364,13 @@ void bhv_1up_hidden_loop(void) {
 
 void bhv_1up_hidden_trigger_loop(void) {
     struct Object *sp1C;
+
+    sp1C = cur_obj_nearest_object_with_behavior(bhvHidden1up);
+    if (SM64AP_TriggerSparkles() && gGlobalTimer % 5 == 0
+        && sp1C != NULL && !SM64AP_OneUpCollected(sp1C->o1UpApLocationId)) {
+        spawn_ap_trigger_sparkles(o, SM64AP_TRIGGER_SPARKLE_GREEN);
+    }
     if (obj_check_if_collided_with_object(o, gMarioObject) == 1) {
-        sp1C = cur_obj_nearest_object_with_behavior(bhvHidden1up);
         if (sp1C != NULL)
             sp1C->o1UpHiddenUnkF4++;
 
@@ -439,8 +419,12 @@ void bhv_1up_hidden_in_pole_loop(void) {
 void bhv_1up_hidden_in_pole_trigger_loop(void) {
     struct Object *sp1C;
 
+    sp1C = cur_obj_nearest_object_with_behavior(bhvHidden1upInPole);
+    if (SM64AP_TriggerSparkles() && gGlobalTimer % 5 == 0
+        && sp1C != NULL && !SM64AP_OneUpCollected(sp1C->o1UpApLocationId)) {
+        spawn_ap_trigger_sparkles(o, SM64AP_TRIGGER_SPARKLE_GREEN);
+    }
     if (obj_check_if_collided_with_object(o, gMarioObject) == 1) {
-        sp1C = cur_obj_nearest_object_with_behavior(bhvHidden1upInPole);
         if (sp1C != NULL) {
             sp1C->o1UpHiddenUnkF4++;
             ;
@@ -455,11 +439,15 @@ void bhv_1up_hidden_in_pole_spawner_loop(void) {
     s32 oneUpLocId;
     struct Object *oneUp;
 
-    if (is_point_within_radius_of_mario(o->oPosX, o->oPosY, o->oPosZ, 700)) {
-        oneUpLocId = SM64AP_ResolveOneUpLocation(
-            gCurrLevelNum, gCurrAreaIndex, SM64AP_1UP_SOURCE_HIDDEN_POLE, 0,
-            (s16) o->oPosX, (s16) o->oPosY, (s16) o->oPosZ);
+    oneUpLocId = SM64AP_ResolveOneUpLocation(
+        gCurrLevelNum, gCurrAreaIndex, SM64AP_1UP_SOURCE_HIDDEN_POLE, 0,
+        (s16) o->oPosX, (s16) o->oPosY, (s16) o->oPosZ);
+    if (SM64AP_TriggerSparkles() && gGlobalTimer % 5 == 0
+        && !SM64AP_OneUpCollected(oneUpLocId)) {
+        spawn_ap_trigger_sparkles(o, SM64AP_TRIGGER_SPARKLE_GREEN);
+    }
 
+    if (is_point_within_radius_of_mario(o->oPosX, o->oPosY, o->oPosZ, 700)) {
         if (!SM64AP_ShouldSuppressOneUp(oneUpLocId)) {
             oneUp = spawn_object_relative(2, 0, 50, 0, o, MODEL_1UP, bhvHidden1upInPole);
             oneUp->o1UpApLocationId = oneUpLocId;

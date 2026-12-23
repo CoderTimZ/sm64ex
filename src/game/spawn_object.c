@@ -286,6 +286,11 @@ struct Object *allocate_object(struct ObjectNode *objList) {
     obj->apCoinSlotCount = 0;
     obj->apCoinSourceKind = 0;
     obj->apCoinSpent = 0;
+    obj->apVisualState = 0;
+    obj->apVisualStateFrame = 0xFFFFFFFF;
+    obj->apCoinSourceX = 0;
+    obj->apCoinSourceY = 0;
+    obj->apCoinSourceZ = 0;
 
     obj->oDistanceToMario = 19000.0f;
     obj->oRoom = -1;

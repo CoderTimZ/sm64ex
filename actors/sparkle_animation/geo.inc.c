@@ -14,3 +14,8 @@ const GeoLayout sparkles_animation_geo[] = {
    GEO_CLOSE_NODE(),
    GEO_END(),
 };
+
+const GeoLayout ap_trigger_sparkles_animation_geo[] = {
+   GEO_ASM(0, geo_ap_sparkle_color),
+   GEO_END(),
+};

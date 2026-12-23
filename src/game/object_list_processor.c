@@ -520,7 +520,7 @@ static struct Object *spawn_object_from_info(struct SpawnInfo *spawnInfo) {
     object->respawnInfoType = RESPAWN_INFO_TYPE_32;
     object->respawnInfo = &spawnInfo->behaviorArg;
 
-    if (spawnInfo->behaviorArg & 0x01) {
+    if (spawnInfo == gMarioSpawnInfo) {
         gMarioObject = object;
         geo_make_first_child(&object->header.gfx.node);
     }
@@ -557,7 +557,7 @@ void spawn_objects_from_info(UNUSED s32 unused, struct SpawnInfo *spawnInfo) {
     clear_mario_platform();
 #endif
 
-    if (gCurrAreaIndex == 2) {
+    if (gCurrAreaIndex == 2 || SM64AP_ConsumeCCMSlideExitArrival(gCurrLevelNum, gCurrAreaIndex)) {
         gCCMEnteredSlide |= 1;
     }
 
@@ -761,6 +761,8 @@ void update_objects(UNUSED s32 unused) {
 
     gObjectLists = gObjectListArray;
 
+    SM64AP_CheckLobbyFreeItems(gCurrLevelNum, gCurrentArea != NULL ? gCurrentArea->index : 0);
+    SM64AP_CheckVisitZone();
     SM64AP_UpdatePermanentCoinTrap();
     reconcile_permanent_coin_objects();
     SM64AP_RestorePermanentCoinCount();

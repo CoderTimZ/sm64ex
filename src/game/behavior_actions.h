@@ -9,6 +9,7 @@ void spawn_triangle_break_particles(s16 numTris, s16 triModel, f32 triSize, s16 
 void spawn_mist_from_global(void);
 void clear_particle_flags(u32 flags);
 void spawn_wind_particles(s16 pitch, s16 yaw);
+void spawn_vertical_wind_debug_particles(s16 level, s16 area);
 s32 check_if_moving_over_floor(f32 a0, f32 a1);
 s32 arc_to_goal_pos(Vec3f a0, Vec3f a1, f32 yVel, f32 gravity);
 void vec3f_copy_2(Vec3f dest, Vec3f src);
@@ -243,6 +244,7 @@ void bhv_castle_floor_trap_init(void);
 void bhv_castle_floor_trap_loop(void);
 void bhv_floor_trap_in_castle_loop(void);
 void bhv_sparkle_spawn_loop(void);
+void bhv_ap_trigger_sparkle_spawn_loop(void);
 void bhv_scuttlebug_loop(void);
 void bhv_scuttlebug_spawn_loop(void);
 void bhv_whomp_loop(void);
@@ -446,6 +448,7 @@ void bhv_goomba_triplet_spawner_update(void);
 void bhv_chain_chomp_update(void);
 void bhv_chain_chomp_chain_part_update(void);
 void bhv_wooden_post_update(void);
+void bhv_wooden_post_load_collision(void);
 void bhv_chain_chomp_gate_init(void);
 void bhv_chain_chomp_gate_update(void);
 void bhv_wiggler_update(void);
@@ -552,6 +555,8 @@ void bhv_intro_scene_loop(void);
 void bhv_dust_smoke_loop(void);
 void bhv_yoshi_loop(void);
 void bhv_volcano_trap_loop(void);
+void spawn_ap_trigger_sparkles(struct Object *parent, s32 color);
+Gfx *geo_ap_sparkle_color(s32 callContext, struct GraphNode *node, UNUSED void *context);
 
 Gfx *geo_move_mario_part_from_parent(s32 run, UNUSED struct GraphNode *node, Mat4 mtx);
 

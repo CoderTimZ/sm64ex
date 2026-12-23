@@ -72,8 +72,7 @@ void bhv_scuttlebug_loop(void) {
             o->oForwardVel = 5.0f;
             if ((s16) o->oMoveAngleYaw == (s16) o->oAngleToMario)
                 o->oSubAction = 1;
-            if (o->oPosY - o->oHomeY < -200.0f) {
-                obj_collect_loot_coins_without_contact(o, o->oNumLootCoins);
+            if (!SM64AP_NoDespawn() && o->oPosY - o->oHomeY < -200.0f) {
                 obj_mark_for_deletion(o);
             }
             cur_obj_rotate_yaw_toward(o->oAngleToMario, 0x400);
@@ -124,6 +123,7 @@ void bhv_scuttlebug_spawn_loop(void) {
         if (o->oTimer > 30 && 500.0f < o->oDistanceToMario && o->oDistanceToMario < 1500.0f) {
             cur_obj_play_sound_2(SOUND_OBJ2_SCUTTLEBUG_ALERT);
             scuttlebug = spawn_object(o, MODEL_SCUTTLEBUG, bhvScuttlebug);
+            SM64AP_FinalizeRelativePermanentCoinSource(scuttlebug, 0, 0, 0);
             scuttlebug->oScuttlebugUnkF4 = o->oScuttlebugSpawnerUnkF4;
             scuttlebug->oForwardVel = 30.0f;
             scuttlebug->oVelY = 80.0f;

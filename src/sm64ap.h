@@ -3,6 +3,8 @@
 
 #include <stdbool.h>
 
+struct DialogEntry;
+
 #ifdef __cplusplus
 #define AP_EXTERN_C extern "C"
 #else
@@ -25,9 +27,13 @@ extern "C" {
 #define SM64AP_ID_WINGCAP (SM64AP_ID_KEYPROG+1)
 #define SM64AP_ID_METALCAP (SM64AP_ID_WINGCAP+1)
 #define SM64AP_ID_VANISHCAP (SM64AP_ID_METALCAP+1)
-#define SM64AP_ITEMID_1UP (SM64AP_ID_VANISHCAP+1)
+#define SM64AP_RESERVED_ITEM_184 (SM64AP_ID_VANISHCAP+1)
+#define SM64AP_ID_PROGRESSIVE_CAP_LENGTH (SM64AP_ID_OFFSET+936)
+#define SM64AP_ID_PROGRESSIVE_UNDERWATER_BREATH (SM64AP_ID_OFFSET+937)
+#define SM64AP_ID_PROGRESSIVE_DAMAGE_DODGE (SM64AP_ID_OFFSET+938)
+#define SM64AP_ID_BITS_GRAND_STAR (SM64AP_ID_OFFSET+3861)
 
-#define SM64AP_ABILITY_OFFSET (SM64AP_ITEMID_1UP+1)
+#define SM64AP_ABILITY_OFFSET (SM64AP_RESERVED_ITEM_184+1)
 #define SM64AP_ID_DOUBLEJUMP (SM64AP_ABILITY_OFFSET)
 #define SM64AP_ID_TRIPLEJUMP (SM64AP_ABILITY_OFFSET+1)
 #define SM64AP_ID_LONGJUMP (SM64AP_ABILITY_OFFSET+2)
@@ -68,6 +74,7 @@ extern "C" {
 #define SM64AP_LOCATIONID_MIPS2 (SM64AP_LOCATIONID_MIPS1 + 1)
 #define SM64AP_LOCATIONID_YOSHI (SM64AP_ID_OFFSET + 244)
 #define SM64AP_LOCATIONID_MOAT_DRAIN (SM64AP_ID_OFFSET + 245)
+#define SM64AP_LOCATIONID_JRB_PLUNDER_STAR_BLOCK 3629797
 #define SM64AP_LOCATIONID_COIN_CHECK_START 3627000
 #define SM64AP_NUM_MAIN_COIN_CHECKS 2091
 #define SM64AP_NUM_SECRET_COIN_CHECKS 565
@@ -141,6 +148,11 @@ enum {
 #define SM64AP_NUM_CASTLE_MISC_ITEMS 6
 
 #define SM64AP_ID_BITFS 3626304
+
+enum SM64APWindType {
+    SM64AP_WIND_VERTICAL,
+    SM64AP_WIND_HORIZONTAL,
+};
 
 #define SM64AP_LEVEL_CAP_OFFSET (SM64AP_CASTLE_MISC_OFFSET + SM64AP_NUM_CASTLE_MISC_ITEMS)
 
@@ -243,6 +255,11 @@ enum {
 #define SM64AP_ID_BITFS_WARP_PIPES 3626933
 #define SM64AP_ID_BITS_WARP_PIPES 3626934
 #define SM64AP_ID_GLOBAL_WARP_PIPES 3626935
+#define SM64AP_ID_GLOBAL_SIGNS 3626939
+#define SM64AP_SIGN_LEVEL_ITEM_OFFSET 3626940
+#define SM64AP_NUM_SIGN_LEVEL_ITEMS 17
+#define SM64AP_SIGN_LEVEL_ITEM_END \
+    (SM64AP_SIGN_LEVEL_ITEM_OFFSET + SM64AP_NUM_SIGN_LEVEL_ITEMS - 1)
 #define SM64AP_ID_WMOTR_CANNON 3626525
 #define SM64AP_LOCATIONID_WMOTR_BOBOMB_BUDDY SM64AP_ID_WMOTR_CANNON
 #define SM64AP_ID_VCUTM_ENTRANCE 3626555
@@ -255,8 +272,45 @@ enum {
 #define SM64AP_ID_BITDW_PROGRESSIVE_BOWSER_ARENA_BOMB 3626850
 #define SM64AP_ID_BITFS_PROGRESSIVE_BOWSER_ARENA_BOMB 3626851
 #define SM64AP_ID_BITS_PROGRESSIVE_BOWSER_ARENA_BOMB 3626852
+#define SM64AP_ID_GLOBAL_BOWSER_ARENA_BOMB_1 3627150
+#define SM64AP_ID_GLOBAL_BOWSER_ARENA_BOMB_2 3627151
+#define SM64AP_ID_GLOBAL_BOWSER_ARENA_BOMB_3 3627152
+#define SM64AP_ID_GLOBAL_BOWSER_ARENA_BOMB_4 3627153
+#define SM64AP_ID_BITDW_BOWSER_ARENA_BOMB_1 3627154
+#define SM64AP_ID_BITDW_BOWSER_ARENA_BOMB_2 3627155
+#define SM64AP_ID_BITDW_BOWSER_ARENA_BOMB_3 3627156
+#define SM64AP_ID_BITDW_BOWSER_ARENA_BOMB_4 3627157
+#define SM64AP_ID_BITFS_BOWSER_ARENA_BOMB_1 3627158
+#define SM64AP_ID_BITFS_BOWSER_ARENA_BOMB_2 3627159
+#define SM64AP_ID_BITFS_BOWSER_ARENA_BOMB_3 3627160
+#define SM64AP_ID_BITFS_BOWSER_ARENA_BOMB_4 3627161
+#define SM64AP_ID_BITS_BOWSER_ARENA_BOMB_1 3627162
+#define SM64AP_ID_BITS_BOWSER_ARENA_BOMB_2 3627163
+#define SM64AP_ID_BITS_BOWSER_ARENA_BOMB_3 3627164
+#define SM64AP_ID_BITS_BOWSER_ARENA_BOMB_4 3627165
+#define SM64AP_ID_BITS_BOWSER_ARENA_BOMB_5 3627166
 #define SM64AP_ID_RR_LEVEL_UNLOCK 3626853
 #define SM64AP_ID_WMOTR_LEVEL_UNLOCK 3626854
+#define SM64AP_ID_BOB_LEVEL_UNLOCK 3626230
+#define SM64AP_ID_PSS_LEVEL_UNLOCK 3627111
+#define SM64AP_ID_SA_LEVEL_UNLOCK 3627112
+#define SM64AP_ID_COTMC_LEVEL_UNLOCK 3627113
+#define SM64AP_ID_DDD_MOAT_EXIT 3627114
+
+enum {
+    SM64AP_LEVEL_FEATURE_FREESTANDING_STAR,
+    SM64AP_LEVEL_FEATURE_STAR_BLOCK,
+    SM64AP_LEVEL_FEATURE_KOOPA_SHELL_BLOCK,
+    SM64AP_LEVEL_FEATURE_STAR_SECRET,
+    SM64AP_LEVEL_FEATURE_JET_STREAM,
+    SM64AP_LEVEL_FEATURE_CAP_SWITCH,
+};
+
+#define SM64AP_ID_GLOBAL_FREESTANDING_STARS 3627115
+#define SM64AP_ID_GLOBAL_STAR_BLOCKS 3627116
+#define SM64AP_ID_GLOBAL_KOOPA_SHELL_BLOCKS 3627117
+#define SM64AP_ID_GLOBAL_STAR_SECRETS 3627118
+#define SM64AP_ID_GLOBAL_JET_STREAMS 3627147
 
 #define SM64AP_ONE_UP_GLOBAL_ITEM_OFFSET 3626855
 #define SM64AP_ID_GLOBAL_FREESTANDING_1UPS (SM64AP_ONE_UP_GLOBAL_ITEM_OFFSET + 0)
@@ -328,6 +382,7 @@ enum {
     SM64AP_COIN_SOURCE_BOWSER_PUZZLE,
     SM64AP_COIN_SOURCE_BIG_BOO,
     SM64AP_COIN_SOURCE_THWOMP,
+    SM64AP_COIN_SOURCE_HEAVE_HO,
     SM64AP_NUM_COIN_SOURCES
 };
 
@@ -367,12 +422,23 @@ enum {
     SM64AP_LEVEL_MOVE_AREA_BITFS,
     SM64AP_LEVEL_MOVE_AREA_BITS,
     SM64AP_LEVEL_MOVE_AREA_VCUTM,
+    SM64AP_LEVEL_MOVE_AREA_COTMC,
+    SM64AP_LEVEL_MOVE_AREA_TOTWC,
+    SM64AP_LEVEL_MOVE_AREA_WMOTR,
+    SM64AP_LEVEL_MOVE_AREA_MISC,
     SM64AP_NUM_LEVEL_MOVE_AREAS
 };
 
 #define SM64AP_LEVEL_MOVE_OFFSET 3626325
 #define SM64AP_ID_LEVEL_MOVE(area, move) (SM64AP_LEVEL_MOVE_OFFSET + ((area) * SM64AP_NUM_LEVEL_MOVES) + (move))
-#define SM64AP_ID_LEVEL_MOVE_END SM64AP_ID_LEVEL_MOVE(SM64AP_NUM_LEVEL_MOVE_AREAS - 1, SM64AP_NUM_LEVEL_MOVES - 1)
+#define SM64AP_ID_LEVEL_MOVE_END SM64AP_ID_LEVEL_MOVE(SM64AP_LEVEL_MOVE_AREA_CASTLE, SM64AP_NUM_LEVEL_MOVES - 1)
+#define SM64AP_SECRET_LEVEL_MOVE_OFFSET 3627022
+#define SM64AP_ID_SECRET_LEVEL_MOVE(area, move) \
+    (SM64AP_SECRET_LEVEL_MOVE_OFFSET + (((area) - SM64AP_LEVEL_MOVE_AREA_BITDW) * SM64AP_NUM_LEVEL_MOVES) + (move))
+#define SM64AP_ID_SECRET_LEVEL_MOVE_END \
+    SM64AP_ID_SECRET_LEVEL_MOVE(SM64AP_LEVEL_MOVE_AREA_WMOTR, SM64AP_NUM_LEVEL_MOVES - 1)
+#define SM64AP_MISC_LEVEL_MOVE_OFFSET 3627092
+#define SM64AP_ID_MISC_LEVEL_MOVE(move) (SM64AP_MISC_LEVEL_MOVE_OFFSET + (move))
 
 enum {
     SM64AP_1UP_SOURCE_OBJECT,
@@ -411,11 +477,32 @@ AP_EXTERN_C void SM64AP_InitMW(const char*, const char*, const char*);
 AP_EXTERN_C void SM64AP_InitSP(const char*);
 
 // Local Stars, Keys and Caps
+#define SM64AP_RETURN_STYLE_AUTO   0
+#define SM64AP_RETURN_STYLE_GROUND 1
+#define SM64AP_RETURN_STYLE_DEATH  2
+
+#define SM64AP_TRIGGER_SPARKLE_WHITE  0
+#define SM64AP_TRIGGER_SPARKLE_GREEN  1
+#define SM64AP_TRIGGER_SPARKLE_PURPLE 2
+#define SM64AP_TRIGGER_SPARKLE_BLUE   3
+#define SM64AP_TRIGGER_SPARKLE_YELLOW 4
+
 AP_EXTERN_C int SM64AP_GetStars();
+AP_EXTERN_C int SM64AP_GetPrevEntrance();
 AP_EXTERN_C int SM64AP_GetRequiredStars(int);
 AP_EXTERN_C int SM64AP_GetCoinStarRequirement(int);
+AP_EXTERN_C int SM64AP_GetCourseCoinCount(int);
+AP_EXTERN_C int SM64AP_GetCourseCoinDisplayMaximum(int);
+AP_EXTERN_C int SM64AP_GetGlobalCoinCount();
+AP_EXTERN_C int SM64AP_GetGlobalCoinDisplayMaximum();
 AP_EXTERN_C u32 SM64AP_CourseStarFlags(s32);
-AP_EXTERN_C void SM64AP_RedirectWarp(s16*,s16*,s8*,s16*,s16*,bool,int,s32);
+AP_EXTERN_C void SM64AP_RedirectWarp(s16*,s16*,s8*,s16*,s16*,bool,int,s32,s16,s32*,int);
+AP_EXTERN_C bool SM64AP_ConsumeForceAreaReload();
+AP_EXTERN_C bool SM64AP_ApplyPendingReturnSpawn(s16*,s16*,u32*,s32*);
+AP_EXTERN_C void SM64AP_ClearReturnStack();
+AP_EXTERN_C bool SM64AP_ConsumeCCMSlideExitArrival(s16,s8);
+AP_EXTERN_C bool SM64AP_ConsumeOpenSSLPyramidTopReturn();
+AP_EXTERN_C bool SM64AP_ConsumeOpenTHIWigglerEntranceReturn();
 AP_EXTERN_C int SM64AP_EntranceToTTC();
 AP_EXTERN_C void SM64AP_SetClockToTTCAction(int* action);
 AP_EXTERN_C void SM64AP_SetClockToTTCState();
@@ -426,18 +513,33 @@ AP_EXTERN_C s16 SM64AP_ResolveAreaMusic(s16 level, s16 area, s16 vanillaSeq);
 AP_EXTERN_C void SM64AP_SelectSkybox(s16 level, s16 area, s16 vanillaSkybox);
 AP_EXTERN_C s16 SM64AP_ResolveSkyboxBackground(s16 vanillaSkybox);
 AP_EXTERN_C bool SM64AP_CheckedLoc(int);
+AP_EXTERN_C bool SM64AP_IsSignExhausted(s16 level, s16 dialog);
+AP_EXTERN_C void SM64AP_CheckLobbyFreeItems(s16, s16);
+AP_EXTERN_C void SM64AP_SetVisitZone(s16, s16);
+AP_EXTERN_C void SM64AP_CheckVisitZone(void);
 AP_EXTERN_C void SM64AP_CheckCoinCount(int, int);
+AP_EXTERN_C void SM64AP_CheckGlobalCoinCount(void);
 AP_EXTERN_C bool SM64AP_OneUpChecksEnabled();
+AP_EXTERN_C u16 SM64AP_ScaleCapTimer(u32 capFlag, u16 baseTimer);
+AP_EXTERN_C s16 SM64AP_ScaleUnderwaterHealthDrain(s16 vanillaDrain);
+AP_EXTERN_C void SM64AP_ResetUnderwaterBreathTimer();
+AP_EXTERN_C s16 SM64AP_ProgressiveCapLengthCount();
+AP_EXTERN_C s16 SM64AP_ProgressiveBreathCount();
+AP_EXTERN_C s16 SM64AP_ProgressiveDamageDodgeCount();
+AP_EXTERN_C u16 SM64AP_DamageDodgeChanceBasisPoints();
+AP_EXTERN_C s16 SM64AP_ApplyDamageDodge(s16 hurtCounter);
 AP_EXTERN_C bool SM64AP_BuddyChecksEnabled();
 AP_EXTERN_C int SM64AP_ResolveOneUpLocation(s16, s16, s16, s16, s16, s16, s16);
 AP_EXTERN_C bool SM64AP_ShouldSuppressOneUp(int);
 AP_EXTERN_C bool SM64AP_CollectOneUp(int);
+AP_EXTERN_C bool SM64AP_OneUpCollected(int);
 AP_EXTERN_C bool SM64AP_HaveOneUpSource(s16, s16);
 AP_EXTERN_C int SM64AP_LevelOneUpUnlockCount(s16);
 AP_EXTERN_C const char *SM64AP_LevelOneUpUnlockName(s16, s16);
 AP_EXTERN_C bool SM64AP_LevelOneUpUnlockEnabled(s16, s16);
 AP_EXTERN_C int SM64AP_BowserArenaBombCount(s16);
 AP_EXTERN_C void SM64AP_SendBlocksanityCheck(s16, s16, s32, s16, s16, s16);
+AP_EXTERN_C bool SM64AP_BlocksanityChecked(s16, s16, s32, s16, s16, s16);
 AP_EXTERN_C bool SM64AP_ShouldSpawnBowserStageOneUp(s16, s16, u32);
 AP_EXTERN_C bool SM64AP_HaveKey1();
 AP_EXTERN_C bool SM64AP_HaveKey2();
@@ -467,9 +569,17 @@ AP_EXTERN_C bool SM64AP_HaveFeature(int);
 AP_EXTERN_C bool SM64AP_HaveObjectItem(int);
 AP_EXTERN_C bool SM64AP_HaveObjectItemForCourse(int, int);
 AP_EXTERN_C bool SM64AP_HaveObjectItemForLevel(int, s16);
+AP_EXTERN_C bool SM64AP_HaveSigns(s16);
+AP_EXTERN_C bool SM64AP_LevelHasSignUnlock(s16);
 AP_EXTERN_C bool SM64AP_HaveBobombBuddy(s16);
 AP_EXTERN_C bool SM64AP_HaveTreasureChests(s16);
+AP_EXTERN_C bool SM64AP_HaveBowser(s16);
+AP_EXTERN_C bool SM64AP_HaveWind(int, s16);
+AP_EXTERN_C bool SM64AP_HaveVerticalWind(s16);
+AP_EXTERN_C bool SM64AP_HaveHorizontalWind(s16);
 AP_EXTERN_C bool SM64AP_HaveCoinSource(int, s16);
+AP_EXTERN_C bool SM64AP_LostHatHolderAvailable(s16, u32);
+AP_EXTERN_C bool SM64AP_HaveChainChomp(s16);
 AP_EXTERN_C int SM64AP_LevelCoinUnlockCount(s16, bool);
 AP_EXTERN_C const char *SM64AP_LevelCoinUnlockName(s16, bool, int);
 AP_EXTERN_C bool SM64AP_LevelCoinUnlockEnabled(s16, bool, int);
@@ -492,14 +602,23 @@ AP_EXTERN_C int SM64AP_BowserInTheSkyStageCollapseHits();
 AP_EXTERN_C bool SM64AP_ShouldCreateWhirlpool(s16, s16, s8, s8, s16, s16, s16, s16);
 AP_EXTERN_C bool SM64AP_HavePainting(int);
 AP_EXTERN_C bool SM64AP_HavePaintingForArea(int, int);
+AP_EXTERN_C bool SM64AP_FullLevelUnlocks();
+AP_EXTERN_C bool SM64AP_HaveLevelFeature(int, s16);
+AP_EXTERN_C bool SM64AP_HaveDddMoatExit();
 AP_EXTERN_C bool SM64AP_EasyButterflies();
+AP_EXTERN_C bool SM64AP_TriggerSparkles();
 AP_EXTERN_C bool SM64AP_NoDespawn();
 AP_EXTERN_C bool SM64AP_PermanentCoinCollection();
 AP_EXTERN_C void SM64AP_AssignPermanentCoinSource(
     struct Object *, s16, s16, s16, s16, s16, s16, u32, const void *);
+AP_EXTERN_C void SM64AP_PreserveInheritedPermanentCoinSource(struct Object *);
 AP_EXTERN_C void SM64AP_DistinguishInheritedPermanentCoinSource(struct Object *, int);
 AP_EXTERN_C bool SM64AP_AssignPermanentCoinOutput(struct Object *, struct Object *, int, int);
+AP_EXTERN_C bool SM64AP_AssignPermanentCoinOutputRange(
+    struct Object *, struct Object *, int, int, int);
 AP_EXTERN_C bool SM64AP_AssignPermanentAggregateCoinOutput(struct Object *, struct Object *, int);
+AP_EXTERN_C bool SM64AP_MarkPermanentAggregateCoinSource(struct Object *, int);
+AP_EXTERN_C void SM64AP_FinalizeRelativePermanentCoinSource(struct Object *, s16, s16, s16);
 AP_EXTERN_C void SM64AP_AssignPermanentCoinSlot(struct Object *, struct Object *, int, int);
 AP_EXTERN_C bool SM64AP_MarkSpentPermanentCoin(struct Object *, int);
 AP_EXTERN_C bool SM64AP_CollectPermanentCoin(struct Object *, int);
@@ -508,6 +627,7 @@ AP_EXTERN_C u64 SM64AP_PermanentCoinMask(struct Object *, int, int);
 AP_EXTERN_C int SM64AP_CollectedPermanentRedCoins(int);
 AP_EXTERN_C void SM64AP_RestorePermanentCoinCount();
 AP_EXTERN_C bool SM64AP_ConsumePermanentCoinReconcileRequest();
+AP_EXTERN_C u8 SM64AP_ObjectVisualState(struct Object *);
 AP_EXTERN_C bool SM64AP_ShouldSpawnOutstandingCoinStar();
 AP_EXTERN_C void SM64AP_FlushPermanentCoinLedger();
 AP_EXTERN_C void SM64AP_UpdatePermanentCoinTrap();
@@ -542,6 +662,8 @@ AP_EXTERN_C int SM64AP_BoxLocationId(int);
 AP_EXTERN_C void SM64AP_SendByBoxID(int);
 AP_EXTERN_C void SM64AP_SendItem(int);
 AP_EXTERN_C int SM64AP_LastLocationCheckId();
+AP_EXTERN_C void SM64AP_ReadSign(s16, s16);
+AP_EXTERN_C struct DialogEntry *SM64AP_GetSignDialogEntry(s16, struct DialogEntry *);
 
 // Print Next Message to Screen
 AP_EXTERN_C void SM64AP_PrintNext();
@@ -552,6 +674,9 @@ AP_EXTERN_C int64_t SM64AP_PopDelayedStack();
 
 // Called on each Bowser stage completion, i is bowser index. Will send StoryComplete depending on completion option.
 AP_EXTERN_C void SM64AP_FinishBowser(int i);
+AP_EXTERN_C bool SM64AP_ShouldSpawnGrandStar();
+AP_EXTERN_C bool SM64AP_ShouldStartEnding();
+AP_EXTERN_C void SM64AP_CollectGrandStar();
 
 // Used to send and receive moat state
 AP_EXTERN_C void SM64AP_SetMoatDrained();

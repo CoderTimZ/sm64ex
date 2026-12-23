@@ -525,6 +525,7 @@ s32 act_reading_sign(struct MarioState *m) {
             m->pos[2] += marioObj->oMarioReadingSignDPosZ / 11.0f;
             // create the text box
             if (m->actionTimer++ == 10) {
+                SM64AP_ReadSign(gCurrLevelNum, m->usedObj->oBehParams2ndByte);
                 create_dialog_inverted_box(m->usedObj->oBehParams2ndByte);
                 m->actionState = 2;
             }
@@ -1243,7 +1244,6 @@ s32 act_death_exit(struct MarioState *m) {
         play_sound(SOUND_MARIO_OOOF2, m->marioObj->header.gfx.cameraToObject);
 #endif
         queue_rumble_data(5, 80);
-        m->numLives--;
         SM64AP_DeathLinkSend();
         // restore 7.75 units of health
         m->healCounter = 31;
@@ -1260,7 +1260,6 @@ s32 act_unused_death_exit(struct MarioState *m) {
 #else
         play_sound(SOUND_MARIO_OOOF2, m->marioObj->header.gfx.cameraToObject);
 #endif
-        m->numLives--;
         SM64AP_DeathLinkSend();
         // restore 7.75 units of health
         m->healCounter = 31;
@@ -1278,7 +1277,6 @@ s32 act_falling_death_exit(struct MarioState *m) {
         play_sound(SOUND_MARIO_OOOF2, m->marioObj->header.gfx.cameraToObject);
 #endif
         queue_rumble_data(5, 80);
-        m->numLives--;
         SM64AP_DeathLinkSend();
         // restore 7.75 units of health
         m->healCounter = 31;
@@ -1333,7 +1331,6 @@ s32 act_special_death_exit(struct MarioState *m) {
 
     if (launch_mario_until_land(m, ACT_HARD_BACKWARD_GROUND_KB, MARIO_ANIM_BACKWARD_AIR_KB, -24.0f)) {
         queue_rumble_data(5, 80);
-        m->numLives--;
         SM64AP_DeathLinkSend();
         m->healCounter = 31;
     }
@@ -1591,7 +1588,7 @@ s32 act_squished(struct MarioState *m) {
             } else {
                 if (!(m->flags & MARIO_METAL_CAP) && m->invincTimer == 0) {
                     // cap on: 3 units; cap off: 4.5 units
-                    m->hurtCounter += m->flags & MARIO_CAP_ON_HEAD ? 12 : 18;
+                    m->hurtCounter += SM64AP_ApplyDamageDodge(m->flags & MARIO_CAP_ON_HEAD ? 12 : 18);
                     play_sound_if_no_flag(m, SOUND_MARIO_ATTACKED, MARIO_MARIO_SOUND_PLAYED);
                 }
 
@@ -1955,7 +1952,8 @@ static s32 jumbo_star_cutscene_taking_off(struct MarioState *m) {
         }
     }
 
-    vec3f_set(m->pos, 0.0f, 307.0, marioObj->rawData.asF32[0x22]);
+    vec3f_set(m->pos, 0.0f, gCurrLevelNum == LEVEL_BOWSER_2 ? 1229.0f : 307.0f,
+              marioObj->rawData.asF32[0x22]);
     update_mario_pos_for_anim(m);
     vec3f_copy(marioObj->header.gfx.pos, m->pos);
     vec3s_set(marioObj->header.gfx.angle, 0, m->faceAngle[1], 0);

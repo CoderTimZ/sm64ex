@@ -1,6 +1,7 @@
 #include <ultra64.h>
 
 #include "sm64ap.h"
+#include "sm64ap_visual.h"
 #include "hud.h"
 
 #include "actors/common1.h"
@@ -1722,6 +1723,7 @@ void render_dialog_entries(void) {
     dialogTable = segmented_to_virtual(seg2_dialog_table);
 #endif
     dialog = segmented_to_virtual(dialogTable[gDialogID]);
+    dialog = SM64AP_GetSignDialogEntry(gDialogID, dialog);
 
     // if the dialog entry is invalid, set the ID to -1.
     if (segmented_to_virtual(NULL) == dialog) {
@@ -2364,7 +2366,7 @@ void render_pause_camera_options(s16 x, s16 y, s8 *index, s16 xIndex) {
 #define Y_VAL8 2
 #endif
 
-void render_pause_course_options(s16 x, s16 y, s8 *index, s16 yIndex) {
+void render_pause_course_options(s16 x, s16 y, s8 *index, s16 yIndex, bool exitsAvailable) {
 #ifdef VERSION_EU
     u8 textContinue[][10] = {
         { TEXT_CONTINUE },
@@ -2399,7 +2401,7 @@ void render_pause_course_options(s16 x, s16 y, s8 *index, s16 yIndex) {
 #endif
     u8 textLevelItems[] = { TEXT_LEVEL_ITEMS };
 
-    handle_menu_scrolling(MENU_SCROLL_VERTICAL, index, 1, 5);
+    handle_menu_scrolling(MENU_SCROLL_VERTICAL, index, 1, exitsAvailable ? 5 : 3);
 
     gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
     gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
@@ -2407,7 +2409,20 @@ void render_pause_course_options(s16 x, s16 y, s8 *index, s16 yIndex) {
     print_generic_string(x + 10, y - 2, textContinue);
     print_generic_string(x + 10, y - 17, textLevelItems);
 
-    if (index[0] != 5) {
+    if (!exitsAvailable) {
+        print_generic_string(x + 10, y - 33, textCameraAngleR);
+        gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
+
+        if (index[0] != 3) {
+            create_dl_translation_matrix(MENU_MTX_PUSH, x - X_VAL8,
+                                         (y - ((index[0] - 1) * yIndex)) - Y_VAL8, 0);
+            gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
+            gSPDisplayList(gDisplayListHead++, dl_draw_triangle);
+            gSPPopMatrix(gDisplayListHead++, G_MTX_MODELVIEW);
+        } else {
+            render_pause_camera_options(x - 42, y - 42, &gDialogCameraAngleIndex, 110);
+        }
+    } else if (index[0] != 5) {
         print_generic_string(x + 10, y - 33, textExitCourse);
         print_generic_string(x + 10, y - 48, textExitToLobby);
         print_generic_string(x + 10, y - 63, textCameraAngleR);
@@ -2506,12 +2521,16 @@ enum PauseCourseUnlockType {
     PAUSE_COURSE_UNLOCK_WMOTR_CANNON,
     PAUSE_COURSE_UNLOCK_BOBOMB_BUDDY,
     PAUSE_COURSE_UNLOCK_TREASURE_CHESTS,
+    PAUSE_COURSE_UNLOCK_WIND,
+    PAUSE_COURSE_UNLOCK_LEVEL_FEATURE,
+    PAUSE_COURSE_UNLOCK_DDD_MOAT_EXIT,
 };
 
 enum PauseCourseUnlockArea {
     PAUSE_COURSE_UNLOCK_AREA_COTMC = SM64AP_NUM_LEVEL_MOVE_AREAS,
     PAUSE_COURSE_UNLOCK_AREA_TOTWC,
     PAUSE_COURSE_UNLOCK_AREA_WMOTR,
+    PAUSE_COURSE_UNLOCK_AREA_PSS,
 };
 
 struct PauseCourseUnlock {
@@ -2539,6 +2558,7 @@ struct PauseUnlockView {
 enum PauseCastleUnlockType {
     PAUSE_CASTLE_UNLOCK_KEY,
     PAUSE_CASTLE_UNLOCK_MIPS,
+    PAUSE_CASTLE_UNLOCK_BOOS,
     PAUSE_CASTLE_UNLOCK_LEVEL_CAP,
     PAUSE_CASTLE_UNLOCK_CANNON,
     PAUSE_CASTLE_UNLOCK_YOSHI,
@@ -2573,6 +2593,11 @@ struct PauseMoveUnlock {
 
 static const u8 sPauseViewCastle[] = { TEXT_PAUSE_VIEW_CASTLE };
 static const u8 sPauseViewLevels[] = { TEXT_PAUSE_VIEW_LEVELS };
+static const u8 sPauseViewGlobal[] = {
+    ASCII_TO_DIALOG('G'), ASCII_TO_DIALOG('L'), ASCII_TO_DIALOG('O'), ASCII_TO_DIALOG('B'),
+    ASCII_TO_DIALOG('A'), ASCII_TO_DIALOG('L'),
+    DIALOG_CHAR_TERMINATOR
+};
 static const u8 sPauseViewBitdw[] = { TEXT_PAUSE_VIEW_BITDW };
 static const u8 sPauseViewBitfs[] = { TEXT_PAUSE_VIEW_BITFS };
 static const u8 sPauseViewBits[] = { TEXT_PAUSE_VIEW_BITS };
@@ -2580,20 +2605,8 @@ static const u8 sPauseViewVcutm[] = { TEXT_PAUSE_VIEW_VCUTM };
 static const u8 sPauseViewCotmc[] = { TEXT_PAUSE_VIEW_COTMC };
 static const u8 sPauseViewTotwc[] = { TEXT_PAUSE_VIEW_TOTWC };
 static const u8 sPauseViewWmotr[] = { TEXT_PAUSE_VIEW_WMOTR };
-static const u8 sPauseViewPss[] = {
-    ASCII_TO_DIALOG('P'), ASCII_TO_DIALOG('R'), ASCII_TO_DIALOG('I'), ASCII_TO_DIALOG('N'),
-    ASCII_TO_DIALOG('C'), ASCII_TO_DIALOG('E'), ASCII_TO_DIALOG('S'), ASCII_TO_DIALOG('S'),
-    DIALOG_CHAR_SPACE,
-    ASCII_TO_DIALOG('S'), ASCII_TO_DIALOG('L'), ASCII_TO_DIALOG('I'), ASCII_TO_DIALOG('D'),
-    ASCII_TO_DIALOG('E'), DIALOG_CHAR_TERMINATOR
-};
-static const u8 sPauseViewSa[] = {
-    ASCII_TO_DIALOG('S'), ASCII_TO_DIALOG('E'), ASCII_TO_DIALOG('C'), ASCII_TO_DIALOG('R'),
-    ASCII_TO_DIALOG('E'), ASCII_TO_DIALOG('T'), DIALOG_CHAR_SPACE,
-    ASCII_TO_DIALOG('A'), ASCII_TO_DIALOG('Q'), ASCII_TO_DIALOG('U'), ASCII_TO_DIALOG('A'),
-    ASCII_TO_DIALOG('R'), ASCII_TO_DIALOG('I'), ASCII_TO_DIALOG('U'), ASCII_TO_DIALOG('M'),
-    DIALOG_CHAR_TERMINATOR
-};
+static const u8 sPauseViewPss[] = { TEXT_PAUSE_VIEW_PSS };
+static const u8 sPauseViewSa[] = { TEXT_PAUSE_VIEW_SA };
 
 static const u8 sMoveDouble[] = { TEXT_DOUBLE_JUMP };
 static const u8 sMoveTriple[] = { TEXT_TRIPLE_JUMP };
@@ -2607,7 +2620,27 @@ static const u8 sMoveKick[] = { TEXT_KICK };
 static const u8 sMoveClimb[] = { TEXT_CLIMB };
 static const u8 sMoveLedgeGrab[] = { TEXT_LEDGE_GRAB };
 
+static const u8 sUpgradeCapLength[] = {
+    ASCII_TO_DIALOG('C'), ASCII_TO_DIALOG('A'), ASCII_TO_DIALOG('P'), DIALOG_CHAR_SPACE,
+    ASCII_TO_DIALOG('L'), ASCII_TO_DIALOG('E'), ASCII_TO_DIALOG('N'), ASCII_TO_DIALOG('G'),
+    ASCII_TO_DIALOG('T'), ASCII_TO_DIALOG('H'), DIALOG_CHAR_TERMINATOR
+};
+static const u8 sUpgradeBreath[] = {
+    ASCII_TO_DIALOG('B'), ASCII_TO_DIALOG('R'), ASCII_TO_DIALOG('E'), ASCII_TO_DIALOG('A'),
+    ASCII_TO_DIALOG('T'), ASCII_TO_DIALOG('H'), DIALOG_CHAR_TERMINATOR
+};
+static const u8 sUpgradeDamageDodge[] = {
+    ASCII_TO_DIALOG('D'), ASCII_TO_DIALOG('A'), ASCII_TO_DIALOG('M'), ASCII_TO_DIALOG('A'),
+    ASCII_TO_DIALOG('G'), ASCII_TO_DIALOG('E'), DIALOG_CHAR_SPACE, ASCII_TO_DIALOG('D'),
+    ASCII_TO_DIALOG('O'), ASCII_TO_DIALOG('D'), ASCII_TO_DIALOG('G'), ASCII_TO_DIALOG('E'),
+    DIALOG_CHAR_TERMINATOR
+};
+
 static const u8 sUnlockBaby[] = { TEXT_UNLOCK_BABY };
+static const u8 sUnlockBoos[] = {
+    ASCII_TO_DIALOG('B'), ASCII_TO_DIALOG('O'), ASCII_TO_DIALOG('O'),
+    ASCII_TO_DIALOG('S'), DIALOG_CHAR_TERMINATOR
+};
 static const u8 sUnlockBeast[] = { TEXT_UNLOCK_BEAST };
 static const u8 sUnlockBitfs[] = { TEXT_UNLOCK_BITFS };
 static const u8 sUnlockBuddy[] = { TEXT_UNLOCK_BUDDY };
@@ -2616,7 +2649,10 @@ static const u8 sUnlockCarpet[] = { TEXT_UNLOCK_CARPET };
 static const u8 sUnlockChests[] = { TEXT_UNLOCK_CHESTS };
 static const u8 sUnlockCastleCannon[] = { TEXT_UNLOCK_CASTLE_CANNON };
 static const u8 sUnlockCheck[] = { TEXT_UNLOCK_CHECK };
-static const u8 sUnlockCoinStar[] = { TEXT_UNLOCK_COIN_STAR };
+static const u8 sUnlockCoins[] = {
+    ASCII_TO_DIALOG('C'), ASCII_TO_DIALOG('O'), ASCII_TO_DIALOG('I'), ASCII_TO_DIALOG('N'),
+    ASCII_TO_DIALOG('S'), DIALOG_CHAR_TERMINATOR
+};
 static const u8 sUnlockElev[] = { TEXT_UNLOCK_ELEV };
 static const u8 sUnlockFort[] = { TEXT_UNLOCK_FORT };
 static const u8 sUnlockHoot[] = { TEXT_UNLOCK_HOOT };
@@ -2657,13 +2693,51 @@ static const u8 sUnlockWaterDiamonds[] = { TEXT_UNLOCK_WATER_DIAMONDS };
 static const u8 sUnlockWhomp[] = { TEXT_UNLOCK_WHOMP };
 static const u8 sUnlockWing[] = { TEXT_UNLOCK_WING };
 static const u8 sUnlockYoshi[] = { TEXT_UNLOCK_YOSHI };
+static const u8 sUnlockVerticalWind[] = {
+    ASCII_TO_DIALOG('V'), DIALOG_CHAR_SPACE, ASCII_TO_DIALOG('W'), ASCII_TO_DIALOG('I'),
+    ASCII_TO_DIALOG('N'), ASCII_TO_DIALOG('D'), DIALOG_CHAR_TERMINATOR
+};
+static const u8 sUnlockHorizontalWind[] = {
+    ASCII_TO_DIALOG('H'), DIALOG_CHAR_SPACE, ASCII_TO_DIALOG('W'), ASCII_TO_DIALOG('I'),
+    ASCII_TO_DIALOG('N'), ASCII_TO_DIALOG('D'), DIALOG_CHAR_TERMINATOR
+};
 static const u8 sUnlockExtra1Ups[] = {
     ASCII_TO_DIALOG('E'), ASCII_TO_DIALOG('X'), ASCII_TO_DIALOG('T'), ASCII_TO_DIALOG('R'),
     ASCII_TO_DIALOG('A'), DIALOG_CHAR_SPACE, ASCII_TO_DIALOG('1'), ASCII_TO_DIALOG('U'),
     ASCII_TO_DIALOG('P'), ASCII_TO_DIALOG('S'), DIALOG_CHAR_TERMINATOR
 };
+static const u8 sUnlockFreeStars[] = {
+    ASCII_TO_DIALOG('F'), ASCII_TO_DIALOG('R'), ASCII_TO_DIALOG('E'), ASCII_TO_DIALOG('E'),
+    DIALOG_CHAR_SPACE, ASCII_TO_DIALOG('S'), ASCII_TO_DIALOG('T'), ASCII_TO_DIALOG('A'),
+    ASCII_TO_DIALOG('R'), ASCII_TO_DIALOG('S'), DIALOG_CHAR_TERMINATOR
+};
+static const u8 sUnlockStarBlocks[] = {
+    ASCII_TO_DIALOG('S'), ASCII_TO_DIALOG('T'), ASCII_TO_DIALOG('A'), ASCII_TO_DIALOG('R'),
+    DIALOG_CHAR_SPACE, ASCII_TO_DIALOG('B'), ASCII_TO_DIALOG('L'), ASCII_TO_DIALOG('O'),
+    ASCII_TO_DIALOG('C'), ASCII_TO_DIALOG('K'), ASCII_TO_DIALOG('S'), DIALOG_CHAR_TERMINATOR
+};
+static const u8 sUnlockShellBlocks[] = {
+    ASCII_TO_DIALOG('S'), ASCII_TO_DIALOG('H'), ASCII_TO_DIALOG('E'), ASCII_TO_DIALOG('L'),
+    ASCII_TO_DIALOG('L'), DIALOG_CHAR_SPACE, ASCII_TO_DIALOG('B'), ASCII_TO_DIALOG('L'),
+    ASCII_TO_DIALOG('O'), ASCII_TO_DIALOG('C'), ASCII_TO_DIALOG('K'), ASCII_TO_DIALOG('S'),
+    DIALOG_CHAR_TERMINATOR
+};
+static const u8 sUnlockStarSecrets[] = {
+    ASCII_TO_DIALOG('S'), ASCII_TO_DIALOG('T'), ASCII_TO_DIALOG('A'), ASCII_TO_DIALOG('R'),
+    DIALOG_CHAR_SPACE, ASCII_TO_DIALOG('S'), ASCII_TO_DIALOG('E'), ASCII_TO_DIALOG('C'),
+    ASCII_TO_DIALOG('R'), ASCII_TO_DIALOG('E'), ASCII_TO_DIALOG('T'), ASCII_TO_DIALOG('S'),
+    DIALOG_CHAR_TERMINATOR
+};
+static const u8 sUnlockMoatExit[] = {
+    ASCII_TO_DIALOG('M'), ASCII_TO_DIALOG('O'), ASCII_TO_DIALOG('A'), ASCII_TO_DIALOG('T'),
+    DIALOG_CHAR_SPACE, ASCII_TO_DIALOG('E'), ASCII_TO_DIALOG('X'), ASCII_TO_DIALOG('I'),
+    ASCII_TO_DIALOG('T'), DIALOG_CHAR_TERMINATOR
+};
 
 static const u8 sPaintingWf[] = { TEXT_PAINTING_WF };
+static const u8 sPaintingBob[] = {
+    ASCII_TO_DIALOG('B'), ASCII_TO_DIALOG('O'), ASCII_TO_DIALOG('B'), DIALOG_CHAR_TERMINATOR
+};
 static const u8 sPaintingJrb[] = { TEXT_PAINTING_JRB };
 static const u8 sPaintingCcm[] = { TEXT_PAINTING_CCM };
 static const u8 sPaintingBbh[] = { TEXT_PAINTING_BBH };
@@ -2700,15 +2774,15 @@ static const struct PauseUnlockView sPauseUnlockViews[] = {
     { PAUSE_UNLOCK_VIEW_COURSE, COURSE_THI - 1, LEVEL_THI, SM64AP_LEVEL_MOVE_AREA_THI, SM64AP_LEVEL_MOVE_AREA_THI, NULL },
     { PAUSE_UNLOCK_VIEW_COURSE, COURSE_TTC - 1, LEVEL_TTC, SM64AP_LEVEL_MOVE_AREA_TTC, SM64AP_LEVEL_MOVE_AREA_TTC, NULL },
     { PAUSE_UNLOCK_VIEW_COURSE, COURSE_RR - 1, LEVEL_RR, SM64AP_LEVEL_MOVE_AREA_RR, SM64AP_LEVEL_MOVE_AREA_RR, NULL },
-    { PAUSE_UNLOCK_VIEW_SECRET, COURSE_PSS - 1, LEVEL_PSS, SM64AP_LEVEL_MOVE_AREA_CASTLE, SM64AP_LEVEL_MOVE_AREA_CASTLE, sPauseViewPss },
+    { PAUSE_UNLOCK_VIEW_SECRET, COURSE_PSS - 1, LEVEL_PSS, SM64AP_LEVEL_MOVE_AREA_CASTLE, PAUSE_COURSE_UNLOCK_AREA_PSS, sPauseViewPss },
     { PAUSE_UNLOCK_VIEW_SECRET, COURSE_SA - 1, LEVEL_SA, SM64AP_LEVEL_MOVE_AREA_CASTLE, SM64AP_LEVEL_MOVE_AREA_CASTLE, sPauseViewSa },
-    { PAUSE_UNLOCK_VIEW_SECRET, COURSE_BITDW - 1, LEVEL_BITDW, SM64AP_LEVEL_MOVE_AREA_CASTLE, SM64AP_LEVEL_MOVE_AREA_BITDW, sPauseViewBitdw },
-    { PAUSE_UNLOCK_VIEW_SECRET, COURSE_BITFS - 1, LEVEL_BITFS, SM64AP_LEVEL_MOVE_AREA_CASTLE, SM64AP_LEVEL_MOVE_AREA_BITFS, sPauseViewBitfs },
-    { PAUSE_UNLOCK_VIEW_SECRET, COURSE_BITS - 1, LEVEL_BITS, SM64AP_LEVEL_MOVE_AREA_CASTLE, SM64AP_LEVEL_MOVE_AREA_BITS, sPauseViewBits },
-    { PAUSE_UNLOCK_VIEW_SECRET, COURSE_VCUTM - 1, LEVEL_VCUTM, SM64AP_LEVEL_MOVE_AREA_CASTLE, SM64AP_LEVEL_MOVE_AREA_VCUTM, sPauseViewVcutm },
-    { PAUSE_UNLOCK_VIEW_SECRET, COURSE_COTMC - 1, LEVEL_COTMC, SM64AP_LEVEL_MOVE_AREA_CASTLE, PAUSE_COURSE_UNLOCK_AREA_COTMC, sPauseViewCotmc },
-    { PAUSE_UNLOCK_VIEW_SECRET, COURSE_TOTWC - 1, LEVEL_TOTWC, SM64AP_LEVEL_MOVE_AREA_CASTLE, PAUSE_COURSE_UNLOCK_AREA_TOTWC, sPauseViewTotwc },
-    { PAUSE_UNLOCK_VIEW_SECRET, COURSE_WMOTR - 1, LEVEL_WMOTR, SM64AP_LEVEL_MOVE_AREA_CASTLE, PAUSE_COURSE_UNLOCK_AREA_WMOTR, sPauseViewWmotr },
+    { PAUSE_UNLOCK_VIEW_SECRET, COURSE_BITDW - 1, LEVEL_BITDW, SM64AP_LEVEL_MOVE_AREA_BITDW, SM64AP_LEVEL_MOVE_AREA_BITDW, sPauseViewBitdw },
+    { PAUSE_UNLOCK_VIEW_SECRET, COURSE_BITFS - 1, LEVEL_BITFS, SM64AP_LEVEL_MOVE_AREA_BITFS, SM64AP_LEVEL_MOVE_AREA_BITFS, sPauseViewBitfs },
+    { PAUSE_UNLOCK_VIEW_SECRET, COURSE_BITS - 1, LEVEL_BITS, SM64AP_LEVEL_MOVE_AREA_BITS, SM64AP_LEVEL_MOVE_AREA_BITS, sPauseViewBits },
+    { PAUSE_UNLOCK_VIEW_SECRET, COURSE_VCUTM - 1, LEVEL_VCUTM, SM64AP_LEVEL_MOVE_AREA_VCUTM, SM64AP_LEVEL_MOVE_AREA_VCUTM, sPauseViewVcutm },
+    { PAUSE_UNLOCK_VIEW_SECRET, COURSE_COTMC - 1, LEVEL_COTMC, SM64AP_LEVEL_MOVE_AREA_COTMC, PAUSE_COURSE_UNLOCK_AREA_COTMC, sPauseViewCotmc },
+    { PAUSE_UNLOCK_VIEW_SECRET, COURSE_TOTWC - 1, LEVEL_TOTWC, SM64AP_LEVEL_MOVE_AREA_TOTWC, PAUSE_COURSE_UNLOCK_AREA_TOTWC, sPauseViewTotwc },
+    { PAUSE_UNLOCK_VIEW_SECRET, COURSE_WMOTR - 1, LEVEL_WMOTR, SM64AP_LEVEL_MOVE_AREA_WMOTR, PAUSE_COURSE_UNLOCK_AREA_WMOTR, sPauseViewWmotr },
 };
 
 static const struct PauseMoveUnlock sPauseMoveUnlocks[] = {
@@ -2732,6 +2806,9 @@ static const struct PauseCourseUnlock sPauseCourseUnlocks[] = {
     { SM64AP_LEVEL_MOVE_AREA_BOB, PAUSE_COURSE_UNLOCK_LEVEL_CAP, SM64AP_LEVEL_CAP_BOB_WING, sUnlockWing },
     { SM64AP_LEVEL_MOVE_AREA_BOB, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_CHECKERBOARD_PLATFORMS, sUnlockCheck },
     { SM64AP_LEVEL_MOVE_AREA_BOB, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_PURPLE_SWITCHES, sUnlockPurple },
+    { SM64AP_LEVEL_MOVE_AREA_BOB, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_FREESTANDING_STAR, sUnlockFreeStars },
+    { SM64AP_LEVEL_MOVE_AREA_BOB, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_STAR_BLOCK, sUnlockStarBlocks },
+    { SM64AP_LEVEL_MOVE_AREA_BOB, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_STAR_SECRET, sUnlockStarSecrets },
 
     { SM64AP_LEVEL_MOVE_AREA_WF, PAUSE_COURSE_UNLOCK_FEATURE, SM64AP_FEATURE_WF_WHOMP_KING, sUnlockWhomp },
     { SM64AP_LEVEL_MOVE_AREA_WF, PAUSE_COURSE_UNLOCK_FEATURE, SM64AP_FEATURE_WF_FORTRESS, sUnlockFort },
@@ -2740,42 +2817,53 @@ static const struct PauseCourseUnlock sPauseCourseUnlocks[] = {
     { SM64AP_LEVEL_MOVE_AREA_WF, PAUSE_COURSE_UNLOCK_FEATURE, SM64AP_FEATURE_WF_HOOT, sUnlockHoot },
     { SM64AP_LEVEL_MOVE_AREA_WF, PAUSE_COURSE_UNLOCK_LEVEL_CAP, SM64AP_LEVEL_CAP_WF_METAL, sUnlockMetal },
     { SM64AP_LEVEL_MOVE_AREA_WF, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_CHECKERBOARD_PLATFORMS, sUnlockCheck },
+    { SM64AP_LEVEL_MOVE_AREA_WF, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_FREESTANDING_STAR, sUnlockFreeStars },
 
     { SM64AP_LEVEL_MOVE_AREA_JRB, PAUSE_COURSE_UNLOCK_FEATURE, SM64AP_FEATURE_JRB_SUNKEN_SHIP, sUnlockSunken },
     { SM64AP_LEVEL_MOVE_AREA_JRB, PAUSE_COURSE_UNLOCK_FEATURE, SM64AP_FEATURE_JRB_RAISED_SHIP, sUnlockRaised },
     { SM64AP_LEVEL_MOVE_AREA_JRB, PAUSE_COURSE_UNLOCK_FEATURE, SM64AP_FEATURE_JRB_BOBOMB_BUDDY, sUnlockBuddy },
     { SM64AP_LEVEL_MOVE_AREA_JRB, PAUSE_COURSE_UNLOCK_CANNON, 0, sUnlockCannon },
-    { SM64AP_LEVEL_MOVE_AREA_JRB, PAUSE_COURSE_UNLOCK_FEATURE, SM64AP_FEATURE_JRB_JET_STREAM, sUnlockJet },
+    { SM64AP_LEVEL_MOVE_AREA_JRB, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_JET_STREAM, sUnlockJet },
     { SM64AP_LEVEL_MOVE_AREA_JRB, PAUSE_COURSE_UNLOCK_FEATURE, SM64AP_FEATURE_JRB_UNAGI, sUnlockUnagi },
     { SM64AP_LEVEL_MOVE_AREA_JRB, PAUSE_COURSE_UNLOCK_LEVEL_CAP, SM64AP_LEVEL_CAP_JRB_METAL, sUnlockMetal },
     { SM64AP_LEVEL_MOVE_AREA_JRB, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_PURPLE_SWITCHES, sUnlockPurple },
     { SM64AP_LEVEL_MOVE_AREA_JRB, PAUSE_COURSE_UNLOCK_TREASURE_CHESTS, 0, sUnlockChests },
+    { SM64AP_LEVEL_MOVE_AREA_JRB, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_FREESTANDING_STAR, sUnlockFreeStars },
+    { SM64AP_LEVEL_MOVE_AREA_JRB, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_STAR_BLOCK, sUnlockStarBlocks },
 
     { SM64AP_LEVEL_MOVE_AREA_CCM, PAUSE_COURSE_UNLOCK_FEATURE, SM64AP_FEATURE_CCM_SNOWMANS_BODY, sUnlockSnow },
     { SM64AP_LEVEL_MOVE_AREA_CCM, PAUSE_COURSE_UNLOCK_FEATURE, SM64AP_FEATURE_CCM_BIG_PENGUIN, sUnlockPeng },
     { SM64AP_LEVEL_MOVE_AREA_CCM, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_CCM_BABY_PENGUINS, sUnlockBaby },
     { SM64AP_LEVEL_MOVE_AREA_CCM, PAUSE_COURSE_UNLOCK_CANNON, 0, sUnlockCannon },
     { SM64AP_LEVEL_MOVE_AREA_CCM, PAUSE_COURSE_UNLOCK_BOBOMB_BUDDY, 0, sUnlockBuddy },
+    { SM64AP_LEVEL_MOVE_AREA_CCM, PAUSE_COURSE_UNLOCK_WIND, SM64AP_WIND_VERTICAL, sUnlockVerticalWind },
+    { SM64AP_LEVEL_MOVE_AREA_CCM, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_FREESTANDING_STAR, sUnlockFreeStars },
 
     { SM64AP_LEVEL_MOVE_AREA_BBH, PAUSE_COURSE_UNLOCK_FEATURE, SM64AP_FEATURE_BBH_STAIRCASE, sUnlockStair },
     { SM64AP_LEVEL_MOVE_AREA_BBH, PAUSE_COURSE_UNLOCK_FEATURE, SM64AP_FEATURE_BBH_MERRY_GO_ROUND, sUnlockMerry },
     { SM64AP_LEVEL_MOVE_AREA_BBH, PAUSE_COURSE_UNLOCK_LEVEL_CAP, SM64AP_LEVEL_CAP_BBH_VANISH, sUnlockVanish },
+    { SM64AP_LEVEL_MOVE_AREA_BBH, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_FREESTANDING_STAR, sUnlockFreeStars },
 
     { SM64AP_LEVEL_MOVE_AREA_HMC, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_HMC_SWIMMING_BEAST, sUnlockBeast },
     { SM64AP_LEVEL_MOVE_AREA_HMC, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_CHECKERBOARD_PLATFORMS, sUnlockCheck },
     { SM64AP_LEVEL_MOVE_AREA_HMC, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_PURPLE_SWITCHES, sUnlockPurple },
     { SM64AP_LEVEL_MOVE_AREA_HMC, PAUSE_COURSE_UNLOCK_LEVEL_CAP, SM64AP_LEVEL_CAP_HMC_METAL, sUnlockMetal },
+    { SM64AP_LEVEL_MOVE_AREA_HMC, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_FREESTANDING_STAR, sUnlockFreeStars },
 
-    { SM64AP_LEVEL_MOVE_AREA_LLL, PAUSE_COURSE_UNLOCK_FEATURE, SM64AP_FEATURE_LLL_KOOPA_SHELL, sUnlockShell },
+    { SM64AP_LEVEL_MOVE_AREA_LLL, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_KOOPA_SHELL_BLOCK, sUnlockShellBlocks },
     { SM64AP_LEVEL_MOVE_AREA_LLL, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_CHECKERBOARD_PLATFORMS, sUnlockCheck },
     { SM64AP_LEVEL_MOVE_AREA_LLL, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_ROLLING_LOGS, sUnlockLogs },
     { SM64AP_LEVEL_MOVE_AREA_LLL, PAUSE_COURSE_UNLOCK_LEVEL_CAP, SM64AP_LEVEL_CAP_LLL_WING, sUnlockWing },
+    { SM64AP_LEVEL_MOVE_AREA_LLL, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_FREESTANDING_STAR, sUnlockFreeStars },
 
     { SM64AP_LEVEL_MOVE_AREA_SSL, PAUSE_COURSE_UNLOCK_FEATURE, SM64AP_FEATURE_SSL_KLEPTO_STAR, sUnlockKlepto },
     { SM64AP_LEVEL_MOVE_AREA_SSL, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_SSL_PYRAMID_ELEVATOR, sUnlockElev },
     { SM64AP_LEVEL_MOVE_AREA_SSL, PAUSE_COURSE_UNLOCK_LEVEL_CAP, SM64AP_LEVEL_CAP_SSL_WING, sUnlockWing },
     { SM64AP_LEVEL_MOVE_AREA_SSL, PAUSE_COURSE_UNLOCK_CANNON, 0, sUnlockCannon },
     { SM64AP_LEVEL_MOVE_AREA_SSL, PAUSE_COURSE_UNLOCK_BOBOMB_BUDDY, 0, sUnlockBuddy },
+    { SM64AP_LEVEL_MOVE_AREA_SSL, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_FREESTANDING_STAR, sUnlockFreeStars },
+    { SM64AP_LEVEL_MOVE_AREA_SSL, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_KOOPA_SHELL_BLOCK, sUnlockShellBlocks },
+    { SM64AP_LEVEL_MOVE_AREA_SSL, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_STAR_SECRET, sUnlockStarSecrets },
 
     { SM64AP_LEVEL_MOVE_AREA_DDD, PAUSE_COURSE_UNLOCK_FEATURE, SM64AP_FEATURE_DDD_MANTA_RAY, sUnlockManta },
     { SM64AP_LEVEL_MOVE_AREA_DDD, PAUSE_COURSE_UNLOCK_FEATURE, SM64AP_FEATURE_DDD_BOWSERS_SUB, sUnlockSub },
@@ -2784,11 +2872,18 @@ static const struct PauseCourseUnlock sPauseCourseUnlocks[] = {
     { SM64AP_LEVEL_MOVE_AREA_DDD, PAUSE_COURSE_UNLOCK_LEVEL_CAP, SM64AP_LEVEL_CAP_DDD_VANISH, sUnlockVanish },
     { SM64AP_LEVEL_MOVE_AREA_DDD, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_PURPLE_SWITCHES, sUnlockPurple },
     { SM64AP_LEVEL_MOVE_AREA_DDD, PAUSE_COURSE_UNLOCK_TREASURE_CHESTS, 0, sUnlockChests },
+    { SM64AP_LEVEL_MOVE_AREA_DDD, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_FREESTANDING_STAR, sUnlockFreeStars },
+    { SM64AP_LEVEL_MOVE_AREA_DDD, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_JET_STREAM, sUnlockJet },
+    { SM64AP_LEVEL_MOVE_AREA_DDD, PAUSE_COURSE_UNLOCK_DDD_MOAT_EXIT, 0, sUnlockMoatExit },
 
     { SM64AP_LEVEL_MOVE_AREA_SL, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_SL_PENGUIN, sUnlockPeng },
     { SM64AP_LEVEL_MOVE_AREA_SL, PAUSE_COURSE_UNLOCK_LEVEL_CAP, SM64AP_LEVEL_CAP_SL_VANISH, sUnlockVanish },
     { SM64AP_LEVEL_MOVE_AREA_SL, PAUSE_COURSE_UNLOCK_CANNON, 0, sUnlockCannon },
     { SM64AP_LEVEL_MOVE_AREA_SL, PAUSE_COURSE_UNLOCK_BOBOMB_BUDDY, 0, sUnlockBuddy },
+    { SM64AP_LEVEL_MOVE_AREA_SL, PAUSE_COURSE_UNLOCK_WIND, SM64AP_WIND_HORIZONTAL, sUnlockHorizontalWind },
+    { SM64AP_LEVEL_MOVE_AREA_SL, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_FREESTANDING_STAR, sUnlockFreeStars },
+    { SM64AP_LEVEL_MOVE_AREA_SL, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_STAR_BLOCK, sUnlockStarBlocks },
+    { SM64AP_LEVEL_MOVE_AREA_SL, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_KOOPA_SHELL_BLOCK, sUnlockShellBlocks },
 
     { SM64AP_LEVEL_MOVE_AREA_WDW, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_PURPLE_SWITCHES, sUnlockPurple },
     { SM64AP_LEVEL_MOVE_AREA_WDW, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_WDW_WATER_LEVEL_DIAMONDS, sUnlockWaterDiamonds },
@@ -2796,31 +2891,45 @@ static const struct PauseCourseUnlock sPauseCourseUnlocks[] = {
     { SM64AP_LEVEL_MOVE_AREA_WDW, PAUSE_COURSE_UNLOCK_LEVEL_CAP, SM64AP_LEVEL_CAP_WDW_VANISH, sUnlockVanish },
     { SM64AP_LEVEL_MOVE_AREA_WDW, PAUSE_COURSE_UNLOCK_CANNON, 0, sUnlockCannon },
     { SM64AP_LEVEL_MOVE_AREA_WDW, PAUSE_COURSE_UNLOCK_BOBOMB_BUDDY, 0, sUnlockBuddy },
+    { SM64AP_LEVEL_MOVE_AREA_WDW, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_FREESTANDING_STAR, sUnlockFreeStars },
+    { SM64AP_LEVEL_MOVE_AREA_WDW, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_STAR_BLOCK, sUnlockStarBlocks },
+    { SM64AP_LEVEL_MOVE_AREA_WDW, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_STAR_SECRET, sUnlockStarSecrets },
 
     { SM64AP_LEVEL_MOVE_AREA_TTM, PAUSE_COURSE_UNLOCK_FEATURE, SM64AP_FEATURE_TTM_UKIKI, sUnlockUkiki },
     { SM64AP_LEVEL_MOVE_AREA_TTM, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_ROLLING_LOGS, sUnlockLogs },
     { SM64AP_LEVEL_MOVE_AREA_TTM, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_PURPLE_SWITCHES, sUnlockPurple },
     { SM64AP_LEVEL_MOVE_AREA_TTM, PAUSE_COURSE_UNLOCK_CANNON, 0, sUnlockCannon },
     { SM64AP_LEVEL_MOVE_AREA_TTM, PAUSE_COURSE_UNLOCK_BOBOMB_BUDDY, 0, sUnlockBuddy },
+    { SM64AP_LEVEL_MOVE_AREA_TTM, PAUSE_COURSE_UNLOCK_WIND, SM64AP_WIND_VERTICAL, sUnlockVerticalWind },
+    { SM64AP_LEVEL_MOVE_AREA_TTM, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_FREESTANDING_STAR, sUnlockFreeStars },
 
     { SM64AP_LEVEL_MOVE_AREA_THI, PAUSE_COURSE_UNLOCK_FEATURE, SM64AP_FEATURE_THI_KOOPA_THE_QUICK, sUnlockKoopa },
     { SM64AP_LEVEL_MOVE_AREA_THI, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_THI_WARP_PIPES, sUnlockPipes },
     { SM64AP_LEVEL_MOVE_AREA_THI, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_PURPLE_SWITCHES, sUnlockPurple },
     { SM64AP_LEVEL_MOVE_AREA_THI, PAUSE_COURSE_UNLOCK_CANNON, 0, sUnlockCannon },
     { SM64AP_LEVEL_MOVE_AREA_THI, PAUSE_COURSE_UNLOCK_BOBOMB_BUDDY, 0, sUnlockBuddy },
+    { SM64AP_LEVEL_MOVE_AREA_THI, PAUSE_COURSE_UNLOCK_WIND, SM64AP_WIND_VERTICAL, sUnlockVerticalWind },
+    { SM64AP_LEVEL_MOVE_AREA_THI, PAUSE_COURSE_UNLOCK_WIND, SM64AP_WIND_HORIZONTAL, sUnlockHorizontalWind },
+    { SM64AP_LEVEL_MOVE_AREA_THI, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_STAR_BLOCK, sUnlockStarBlocks },
+    { SM64AP_LEVEL_MOVE_AREA_THI, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_STAR_SECRET, sUnlockStarSecrets },
 
     { SM64AP_LEVEL_MOVE_AREA_TTC, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_TTC_SPINNERS, sUnlockSpinners },
+    { SM64AP_LEVEL_MOVE_AREA_TTC, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_FREESTANDING_STAR, sUnlockFreeStars },
 
     { SM64AP_LEVEL_MOVE_AREA_RR, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_RR_CARPETS, sUnlockCarpet },
     { SM64AP_LEVEL_MOVE_AREA_RR, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_PURPLE_SWITCHES, sUnlockPurple },
     { SM64AP_LEVEL_MOVE_AREA_RR, PAUSE_COURSE_UNLOCK_CANNON, 0, sUnlockCannon },
     { SM64AP_LEVEL_MOVE_AREA_RR, PAUSE_COURSE_UNLOCK_BOBOMB_BUDDY, 0, sUnlockBuddy },
+    { SM64AP_LEVEL_MOVE_AREA_RR, PAUSE_COURSE_UNLOCK_WIND, SM64AP_WIND_HORIZONTAL, sUnlockHorizontalWind },
+    { SM64AP_LEVEL_MOVE_AREA_RR, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_FREESTANDING_STAR, sUnlockFreeStars },
+    { SM64AP_LEVEL_MOVE_AREA_RR, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_STAR_BLOCK, sUnlockStarBlocks },
 
     { SM64AP_LEVEL_MOVE_AREA_BITDW, PAUSE_COURSE_UNLOCK_LEVEL_CAP, SM64AP_LEVEL_CAP_BITDW_METAL, sUnlockMetal },
     { SM64AP_LEVEL_MOVE_AREA_BITDW, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_PURPLE_SWITCHES, sUnlockPurple },
     { SM64AP_LEVEL_MOVE_AREA_BITDW, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_THI_WARP_PIPES, sUnlockPipes },
     { SM64AP_LEVEL_MOVE_AREA_BITS, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_PURPLE_SWITCHES, sUnlockPurple },
     { SM64AP_LEVEL_MOVE_AREA_BITS, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_THI_WARP_PIPES, sUnlockPipes },
+    { SM64AP_LEVEL_MOVE_AREA_BITS, PAUSE_COURSE_UNLOCK_WIND, SM64AP_WIND_HORIZONTAL, sUnlockHorizontalWind },
     { SM64AP_LEVEL_MOVE_AREA_VCUTM, PAUSE_COURSE_UNLOCK_LEVEL_CAP, SM64AP_LEVEL_CAP_VCUTM_VANISH, sUnlockVanish },
     { SM64AP_LEVEL_MOVE_AREA_VCUTM, PAUSE_COURSE_UNLOCK_OBJECT_ITEM, SM64AP_OBJECT_ITEM_CHECKERBOARD_PLATFORMS, sUnlockCheck },
     { PAUSE_COURSE_UNLOCK_AREA_COTMC, PAUSE_COURSE_UNLOCK_LEVEL_CAP, SM64AP_LEVEL_CAP_COTMC_METAL, sUnlockMetal },
@@ -2828,6 +2937,7 @@ static const struct PauseCourseUnlock sPauseCourseUnlocks[] = {
     { PAUSE_COURSE_UNLOCK_AREA_WMOTR, PAUSE_COURSE_UNLOCK_LEVEL_CAP, SM64AP_LEVEL_CAP_WMOTR_WING, sUnlockWing },
     { PAUSE_COURSE_UNLOCK_AREA_WMOTR, PAUSE_COURSE_UNLOCK_WMOTR_CANNON, 0, sUnlockCannon },
     { PAUSE_COURSE_UNLOCK_AREA_WMOTR, PAUSE_COURSE_UNLOCK_BOBOMB_BUDDY, 0, sUnlockBuddy },
+    { PAUSE_COURSE_UNLOCK_AREA_PSS, PAUSE_COURSE_UNLOCK_LEVEL_FEATURE, SM64AP_LEVEL_FEATURE_STAR_BLOCK, sUnlockStarBlocks },
 };
 
 static const struct PauseCastleUnlock sPauseCastleUnlocks[] = {
@@ -2839,6 +2949,7 @@ static const struct PauseCastleUnlock sPauseCastleUnlocks[] = {
     { PAUSE_CASTLE_UNLOCK_KEY, SM64AP_CASTLE_KEY_70_STAR, sUnlockKey4f },
     { PAUSE_CASTLE_UNLOCK_MIPS, 1, sUnlockMips1 },
     { PAUSE_CASTLE_UNLOCK_MIPS, 2, sUnlockMips2 },
+    { PAUSE_CASTLE_UNLOCK_BOOS, 0, sUnlockBoos },
     { PAUSE_CASTLE_UNLOCK_LEVEL_CAP, SM64AP_LEVEL_CAP_CASTLE_WING, sUnlockWing },
     { PAUSE_CASTLE_UNLOCK_YOSHI, 0, sUnlockYoshi },
     { PAUSE_CASTLE_UNLOCK_CANNON, 0, sUnlockCastleCannon },
@@ -2846,9 +2957,11 @@ static const struct PauseCastleUnlock sPauseCastleUnlocks[] = {
 };
 
 static const struct PauseLevelUnlock sPauseLevelUnlocks[] = {
+    { PAUSE_LEVEL_UNLOCK_PAINTING, COURSE_BOB, 1, sPaintingBob },
     { PAUSE_LEVEL_UNLOCK_PAINTING, COURSE_WF, 1, sPaintingWf },
     { PAUSE_LEVEL_UNLOCK_PAINTING, COURSE_JRB, 1, sPaintingJrb },
     { PAUSE_LEVEL_UNLOCK_PAINTING, COURSE_CCM, 1, sPaintingCcm },
+    { PAUSE_LEVEL_UNLOCK_BBH, 0, 0, sPaintingBbh },
     { PAUSE_LEVEL_UNLOCK_PAINTING, COURSE_HMC, 1, sPaintingHmc },
     { PAUSE_LEVEL_UNLOCK_PAINTING, COURSE_LLL, 1, sPaintingLll },
     { PAUSE_LEVEL_UNLOCK_PAINTING, COURSE_SSL, 1, sPaintingSsl },
@@ -2860,11 +2973,13 @@ static const struct PauseLevelUnlock sPauseLevelUnlocks[] = {
     { PAUSE_LEVEL_UNLOCK_PAINTING, COURSE_THI, 2, sPaintingThiTiny },
     { PAUSE_LEVEL_UNLOCK_PAINTING, COURSE_TTC, 1, sPaintingTtc },
     { PAUSE_LEVEL_UNLOCK_PAINTING, COURSE_RR, 1, sPaintingRr },
+    { PAUSE_LEVEL_UNLOCK_PAINTING, COURSE_PSS, 1, sPauseViewPss },
+    { PAUSE_LEVEL_UNLOCK_PAINTING, COURSE_SA, 1, sPauseViewSa },
     { PAUSE_LEVEL_UNLOCK_PAINTING, COURSE_WMOTR, 1, sPaintingWmotr },
     { PAUSE_LEVEL_UNLOCK_WING_LIGHT, 0, 0, sUnlockTotwc },
-    { PAUSE_LEVEL_UNLOCK_BBH, 0, 0, sPaintingBbh },
-    { PAUSE_LEVEL_UNLOCK_BITFS, 0, 0, sUnlockBitfs },
     { PAUSE_LEVEL_UNLOCK_VCUTM_ENTRANCE, 0, 0, sUnlockVcutm },
+    { PAUSE_LEVEL_UNLOCK_PAINTING, COURSE_COTMC, 1, sPauseViewCotmc },
+    { PAUSE_LEVEL_UNLOCK_BITFS, 0, 0, sUnlockBitfs },
 };
 
 static bool pause_course_unlock_collected(const struct PauseCourseUnlock *unlock, const struct PauseUnlockView *view) {
@@ -2883,6 +2998,12 @@ static bool pause_course_unlock_collected(const struct PauseCourseUnlock *unlock
             return SM64AP_HaveBobombBuddy(view->levelNum);
         case PAUSE_COURSE_UNLOCK_TREASURE_CHESTS:
             return SM64AP_HaveTreasureChests(view->levelNum);
+        case PAUSE_COURSE_UNLOCK_WIND:
+            return SM64AP_HaveWind(unlock->id, view->levelNum);
+        case PAUSE_COURSE_UNLOCK_LEVEL_FEATURE:
+            return SM64AP_HaveLevelFeature(unlock->id, view->levelNum);
+        case PAUSE_COURSE_UNLOCK_DDD_MOAT_EXIT:
+            return SM64AP_HaveDddMoatExit();
     }
 
     return false;
@@ -2894,6 +3015,8 @@ static bool pause_castle_unlock_collected(const struct PauseCastleUnlock *unlock
             return SM64AP_HaveCastleKey(unlock->id);
         case PAUSE_CASTLE_UNLOCK_MIPS:
             return SM64AP_HaveProgressiveMips(unlock->id);
+        case PAUSE_CASTLE_UNLOCK_BOOS:
+            return SM64AP_HaveCoinSource(SM64AP_COIN_SOURCE_BOO, LEVEL_CASTLE_COURTYARD);
         case PAUSE_CASTLE_UNLOCK_LEVEL_CAP:
             return SM64AP_HaveLevelCapOrGlobal(unlock->id);
         case PAUSE_CASTLE_UNLOCK_CANNON:
@@ -2941,6 +3064,44 @@ static void pause_ascii_to_dialog_string(const char *ascii, u8 *dialog, s16 maxL
     dialog[i] = DIALOG_CHAR_TERMINATOR;
 }
 
+static void pause_count_to_str(s16 count, u8 *dst) {
+    u16 value = count < 0 ? 0 : count;
+    u16 divisor = 10000;
+    s16 pos = 0;
+    bool wroteDigit = false;
+
+    while (divisor > 0) {
+        u8 digit = value / divisor;
+        if (digit != 0 || wroteDigit || divisor == 1) {
+            dst[pos++] = digit;
+            wroteDigit = true;
+        }
+        value %= divisor;
+        divisor /= 10;
+    }
+    dst[pos] = DIALOG_CHAR_TERMINATOR;
+}
+
+static s16 pause_coin_fraction_to_str(s16 current, s16 maximum, u8 *dst) {
+    static const char separator[] = " OUT OF ";
+    u8 number[6];
+    s16 pos = 0;
+
+    pause_count_to_str(current, number);
+    for (s16 i = 0; number[i] != DIALOG_CHAR_TERMINATOR; i++) {
+        dst[pos++] = number[i];
+    }
+    for (s16 i = 0; separator[i] != '\0'; i++) {
+        dst[pos++] = separator[i] == ' ' ? DIALOG_CHAR_SPACE : ASCII_TO_DIALOG(separator[i]);
+    }
+    pause_count_to_str(maximum, number);
+    for (s16 i = 0; number[i] != DIALOG_CHAR_TERMINATOR; i++) {
+        dst[pos++] = number[i];
+    }
+    dst[pos] = DIALOG_CHAR_TERMINATOR;
+    return pos;
+}
+
 static s16 render_pause_one_up_unlocks(
     s16 x, s16 y, s16 statusX, s16 levelNum, s16 firstRow, s16 maxRows
 ) {
@@ -2964,8 +3125,6 @@ static s16 render_pause_bowser_bomb_count(
     static const u8 label[] = {
         ASCII_TO_DIALOG('B'), ASCII_TO_DIALOG('O'), ASCII_TO_DIALOG('W'), ASCII_TO_DIALOG('S'),
         ASCII_TO_DIALOG('E'), ASCII_TO_DIALOG('R'), DIALOG_CHAR_SPACE,
-        ASCII_TO_DIALOG('A'), ASCII_TO_DIALOG('R'), ASCII_TO_DIALOG('E'), ASCII_TO_DIALOG('N'),
-        ASCII_TO_DIALOG('A'), DIALOG_CHAR_SPACE,
         ASCII_TO_DIALOG('B'), ASCII_TO_DIALOG('O'), ASCII_TO_DIALOG('M'), ASCII_TO_DIALOG('B'),
         ASCII_TO_DIALOG('S'), DIALOG_CHAR_TERMINATOR
     };
@@ -2976,6 +3135,26 @@ static s16 render_pause_bowser_bomb_count(
         return 0;
     }
     int_to_str(bombCount, value);
+    print_generic_string(x, y - row * 11, label);
+    print_generic_string(valueX, y - row * 11, value);
+    return 1;
+}
+
+static s16 render_pause_bowser_health(
+    s16 x, s16 y, s16 valueX, s16 levelNum, s16 row, s16 maxRows
+) {
+    static const u8 label[] = {
+        ASCII_TO_DIALOG('B'), ASCII_TO_DIALOG('O'), ASCII_TO_DIALOG('W'), ASCII_TO_DIALOG('S'),
+        ASCII_TO_DIALOG('E'), ASCII_TO_DIALOG('R'), DIALOG_CHAR_SPACE,
+        ASCII_TO_DIALOG('H'), ASCII_TO_DIALOG('E'), ASCII_TO_DIALOG('A'), ASCII_TO_DIALOG('L'),
+        ASCII_TO_DIALOG('T'), ASCII_TO_DIALOG('H'), DIALOG_CHAR_TERMINATOR
+    };
+    u8 value[4];
+
+    if (SM64AP_BowserArenaBombCount(levelNum) < 0 || row >= maxRows) {
+        return 0;
+    }
+    int_to_str(SM64AP_BowserHitRequirement(levelNum), value);
     print_generic_string(x, y - row * 11, label);
     print_generic_string(valueX, y - row * 11, value);
     return 1;
@@ -2997,10 +3176,10 @@ static void render_pause_coin_unlock_column(s16 x, s16 y, s16 statusX, s16 level
     u8 label[19];
     s16 count = SM64AP_LevelCoinUnlockCount(levelNum, enemies);
 
-    for (s16 i = 0; i < count && i < 10; i++) {
+    for (s16 i = 0; i < count && i < 11; i++) {
         pause_ascii_to_dialog_string(SM64AP_LevelCoinUnlockName(levelNum, enemies, i), label, 18);
         render_pause_unlock_status(
-            x, y - i * 11, statusX, label,
+            x, y - i * 10, statusX, label,
             SM64AP_LevelCoinUnlockEnabled(levelNum, enemies, i));
     }
 }
@@ -3015,17 +3194,15 @@ static void render_pause_coin_and_enemy_unlocks(const struct PauseUnlockView *vi
     render_pause_coin_unlock_column(150, 108, 292, view->levelNum, true);
 }
 
-static void render_pause_coin_star_requirement(s16 x, s16 y, s16 valueX, s16 courseNum) {
-    u8 strCoinRequirement[4];
-    s16 digitCount = 0;
+static void render_pause_coin_count(s16 x, s16 y, s16 valueX, s16 courseNum) {
+    u8 value[18];
+    s16 gameCourseNum = courseNum + COURSE_MIN;
+    s16 length = pause_coin_fraction_to_str(
+        SM64AP_GetCourseCoinCount(gameCourseNum),
+        SM64AP_GetCourseCoinDisplayMaximum(gameCourseNum), value);
 
-    int_to_str(SM64AP_GetCoinStarRequirement(courseNum + COURSE_MIN), strCoinRequirement);
-    while (strCoinRequirement[digitCount] != DIALOG_CHAR_TERMINATOR) {
-        digitCount++;
-    }
-
-    print_generic_string(x, y, sUnlockCoinStar);
-    print_generic_string(valueX - (digitCount - 1) * 8, y, strCoinRequirement);
+    print_generic_string(x, y, sUnlockCoins);
+    print_generic_string(valueX - (length - 1) * 8, y, value);
 }
 
 static s16 pause_unlock_view_count(void) {
@@ -3040,7 +3217,7 @@ static const struct PauseUnlockView *pause_unlock_view_at(s16 viewIndex) {
     return &sPauseUnlockViews[viewIndex];
 }
 
-static void render_pause_move_unlocks(s16 x, s16 y, s16 moveArea) {
+static void render_pause_move_unlocks(s16 x, s16 y, s16 moveArea, s16 levelNum) {
     static const u8 textNotApplicable[] = { TEXT_PAINTING_NA };
     static const s16 statusX = 112;
 
@@ -3048,7 +3225,14 @@ static void render_pause_move_unlocks(s16 x, s16 y, s16 moveArea) {
         const struct PauseMoveUnlock *unlock = &sPauseMoveUnlocks[i];
         const u8 *label = unlock->label;
         bool unlocked = SM64AP_HaveLevelMoveOrGlobal(moveArea, unlock->move);
-        bool notApplicable = moveArea == SM64AP_LEVEL_MOVE_AREA_BBH && unlock->move == SM64AP_LEVEL_MOVE_CLIMB;
+        bool noClimbableObjects = moveArea == SM64AP_LEVEL_MOVE_AREA_BBH
+            || levelNum == LEVEL_PSS
+            || levelNum == LEVEL_SA
+            || levelNum == LEVEL_BITDW
+            || levelNum == LEVEL_VCUTM
+            || levelNum == LEVEL_COTMC
+            || levelNum == LEVEL_TOTWC;
+        bool notApplicable = noClimbableObjects && unlock->move == SM64AP_LEVEL_MOVE_CLIMB;
 
         if (unlock->move == SM64AP_LEVEL_MOVE_TRIPLE_JUMP && !unlocked && SM64AP_CanDoubleJumpForArea(moveArea)) {
             label = sMoveDouble;
@@ -3064,12 +3248,22 @@ static void render_pause_move_unlocks(s16 x, s16 y, s16 moveArea) {
     }
 }
 
+static void render_pause_sign_unlock(s16 x, s16 y, s16 statusX, s16 levelNum) {
+    static const u8 label[] = {
+        ASCII_TO_DIALOG('S'), ASCII_TO_DIALOG('I'), ASCII_TO_DIALOG('G'), ASCII_TO_DIALOG('N'),
+        ASCII_TO_DIALOG('S'), DIALOG_CHAR_TERMINATOR
+    };
+    if (SM64AP_LevelHasSignUnlock(levelNum)) {
+        render_pause_unlock_status(x, y, statusX, label, SM64AP_HaveSigns(levelNum));
+    }
+}
+
 static void render_pause_area_unlocks(s16 x, s16 y, const struct PauseUnlockView *view) {
     static const u8 textNoItems[] = { TEXT_UNLOCK_NO_ITEMS };
     s16 unlockCount = 0;
 
-    if (view->type == PAUSE_UNLOCK_VIEW_COURSE) {
-        render_pause_coin_star_requirement(x, y, x + 170, view->courseNum);
+    if (view->type != PAUSE_UNLOCK_VIEW_CASTLE) {
+        render_pause_coin_count(x, y, x + 170, view->courseNum);
         y -= 11;
     }
 
@@ -3092,6 +3286,8 @@ static void render_pause_area_unlocks(s16 x, s16 y, const struct PauseUnlockView
     unlockCount += render_pause_one_up_unlocks(
         x, y, x + 170, view->levelNum, unlockCount, 11);
     unlockCount += render_pause_bowser_extra_one_ups(
+        x, y, x + 170, view->levelNum, unlockCount, 11);
+    unlockCount += render_pause_bowser_health(
         x, y, x + 170, view->levelNum, unlockCount, 11);
     unlockCount += render_pause_bowser_bomb_count(
         x, y, x + 170, view->levelNum, unlockCount, 11);
@@ -3129,11 +3325,24 @@ static const u8 *pause_unlock_view_title(const struct PauseUnlockView *view) {
 
 static void render_pause_castle_unlocks(s16 x, s16 y);
 static void render_pause_level_unlocks(s16 x, s16 y);
+static void render_pause_global(s16 x, s16 y);
 
 static void render_pause_unlock_view_page(s16 viewIndex) {
     const struct PauseUnlockView *view = pause_unlock_view_at(viewIndex);
     static const u8 textPageOne[] = { TEXT_PAGE_1 };
     static const u8 textPageTwo[] = { TEXT_PAGE_2 };
+    static const u8 textCastlePageOne[] = {
+        ASCII_TO_DIALOG('1'), DIALOG_CHAR_SPACE, ASCII_TO_DIALOG('O'), ASCII_TO_DIALOG('F'),
+        DIALOG_CHAR_SPACE, ASCII_TO_DIALOG('3'), DIALOG_CHAR_TERMINATOR
+    };
+    static const u8 textCastlePageTwo[] = {
+        ASCII_TO_DIALOG('2'), DIALOG_CHAR_SPACE, ASCII_TO_DIALOG('O'), ASCII_TO_DIALOG('F'),
+        DIALOG_CHAR_SPACE, ASCII_TO_DIALOG('3'), DIALOG_CHAR_TERMINATOR
+    };
+    static const u8 textPageThree[] = {
+        ASCII_TO_DIALOG('3'), DIALOG_CHAR_SPACE, ASCII_TO_DIALOG('O'), ASCII_TO_DIALOG('F'),
+        DIALOG_CHAR_SPACE, ASCII_TO_DIALOG('3'), DIALOG_CHAR_TERMINATOR
+    };
     const s16 contentYOffset = 11;
 
     create_dl_translation_matrix(MENU_MTX_PUSH, -16, 105 + contentYOffset, 0);
@@ -3151,12 +3360,18 @@ static void render_pause_unlock_view_page(s16 viewIndex) {
 
     print_generic_string(
         -8, 140 + contentYOffset,
-        view->type == PAUSE_UNLOCK_VIEW_CASTLE && sPauseUnlockPage == 1
-            ? sPauseViewLevels
-            : pause_unlock_view_title(view));
-    print_generic_string(266, 140 + contentYOffset, sPauseUnlockPage == 0 ? textPageOne : textPageTwo);
+        view->type == PAUSE_UNLOCK_VIEW_CASTLE && sPauseUnlockPage == 1 ? sPauseViewLevels
+        : view->type == PAUSE_UNLOCK_VIEW_CASTLE && sPauseUnlockPage == 2 ? sPauseViewGlobal
+        : pause_unlock_view_title(view));
+    print_generic_string(
+        266, 140 + contentYOffset,
+        view->type == PAUSE_UNLOCK_VIEW_CASTLE && sPauseUnlockPage == 0 ? textCastlePageOne
+        : view->type == PAUSE_UNLOCK_VIEW_CASTLE && sPauseUnlockPage == 1 ? textCastlePageTwo
+        : view->type == PAUSE_UNLOCK_VIEW_CASTLE && sPauseUnlockPage == 2 ? textPageThree
+        : sPauseUnlockPage == 0 ? textPageOne : textPageTwo);
     if (sPauseUnlockPage == 0) {
-        render_pause_move_unlocks(-8, 122 + contentYOffset, view->moveArea);
+        render_pause_move_unlocks(-8, 122 + contentYOffset, view->moveArea, view->levelNum);
+        render_pause_sign_unlock(-8, 1 + contentYOffset, 112, view->levelNum);
     }
 
     gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
@@ -3165,6 +3380,11 @@ static void render_pause_unlock_view_page(s16 viewIndex) {
         gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
         gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
         render_pause_level_unlocks(74, 122 + contentYOffset);
+        gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
+    } else if (sPauseUnlockPage == 2 && view->type == PAUSE_UNLOCK_VIEW_CASTLE) {
+        gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
+        gDPSetEnvColor(gDisplayListHead++, 255, 255, 255, gDialogTextAlpha);
+        render_pause_global(74, 122 + contentYOffset);
         gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
     } else if (sPauseUnlockPage == 1) {
         gSPDisplayList(gDisplayListHead++, dl_ia_text_begin);
@@ -3249,19 +3469,42 @@ static void render_pause_level_unlocks(s16 x, s16 y) {
     }
 }
 
-static void handle_pause_unlock_page_scrolling(bool hasPages) {
+static void render_pause_global(s16 x, s16 y) {
+    static const s16 labelX = 0;
+    static const s16 valueX = 180;
+    const u8 *labels[] = { sUpgradeCapLength, sUpgradeBreath, sUpgradeDamageDodge };
+    const s16 values[] = {
+        SM64AP_ProgressiveCapLengthCount(),
+        SM64AP_ProgressiveBreathCount(),
+        SM64AP_ProgressiveDamageDodgeCount(),
+    };
+    u8 value[18];
+
+    for (s16 i = 0; i < 3; i++) {
+        pause_count_to_str(values[i], value);
+        print_generic_string(x + labelX, y - i * 14, labels[i]);
+        print_generic_string(x + valueX, y - i * 14, value);
+    }
+
+    s16 length = pause_coin_fraction_to_str(
+        SM64AP_GetGlobalCoinCount(), SM64AP_GetGlobalCoinDisplayMaximum(), value);
+    print_generic_string(x + labelX, y - 3 * 14, sUnlockCoins);
+    print_generic_string(x + valueX - (length - 1) * 8, y - 3 * 14, value);
+}
+
+static void handle_pause_unlock_page_scrolling(s8 pageCount) {
     s8 requestedPage = sPauseUnlockPage;
 
-    if (!hasPages) {
+    if (pageCount <= 1) {
         sPauseUnlockPage = 0;
         sPauseUnlockHorizontalHeld = false;
         return;
     }
 
     if (gPlayer3Controller->rawStickX > 60) {
-        requestedPage = 1;
+        requestedPage = (sPauseUnlockPage + 1) % pageCount;
     } else if (gPlayer3Controller->rawStickX < -60) {
-        requestedPage = 0;
+        requestedPage = (sPauseUnlockPage + pageCount - 1) % pageCount;
     } else {
         sPauseUnlockHorizontalHeld = false;
         return;
@@ -3275,9 +3518,13 @@ static void handle_pause_unlock_page_scrolling(bool hasPages) {
 }
 
 void render_pause_castle_main_strings(s16 x, s16 y) {
+    s16 previousViewIndex;
+    const struct PauseUnlockView *view;
+
     (void) x;
     (void) y;
 
+    previousViewIndex = gDialogLineNum;
     handle_menu_scrolling(MENU_SCROLL_VERTICAL, &gDialogLineNum, -1, pause_unlock_view_count());
 
     if (gDialogLineNum == pause_unlock_view_count()) {
@@ -3288,7 +3535,12 @@ void render_pause_castle_main_strings(s16 x, s16 y) {
         gDialogLineNum = pause_unlock_view_count() - 1;
     }
 
-    handle_pause_unlock_page_scrolling(true);
+    if (gDialogLineNum != previousViewIndex && sPauseUnlockPage == 2) {
+        sPauseUnlockPage = 1;
+    }
+
+    view = pause_unlock_view_at(gDialogLineNum);
+    handle_pause_unlock_page_scrolling(view->type == PAUSE_UNLOCK_VIEW_CASTLE ? 3 : 2);
     render_pause_unlock_view_page(gDialogLineNum);
 }
 
@@ -3313,6 +3565,9 @@ static void set_pause_course_unlock_view_to_current_course(void) {
 }
 
 static void handle_pause_course_unlock_view_scrolling(void) {
+    s16 previousViewIndex = sPauseUnlockViewIndex;
+    const struct PauseUnlockView *view;
+
     handle_menu_scrolling(MENU_SCROLL_VERTICAL, &sPauseUnlockViewIndex, -1, pause_unlock_view_count());
 
     if (sPauseUnlockViewIndex == pause_unlock_view_count()) {
@@ -3323,7 +3578,12 @@ static void handle_pause_course_unlock_view_scrolling(void) {
         sPauseUnlockViewIndex = pause_unlock_view_count() - 1;
     }
 
-    handle_pause_unlock_page_scrolling(true);
+    if (sPauseUnlockViewIndex != previousViewIndex && sPauseUnlockPage == 2) {
+        sPauseUnlockPage = 1;
+    }
+
+    view = pause_unlock_view_at(sPauseUnlockViewIndex);
+    handle_pause_unlock_page_scrolling(view->type == PAUSE_UNLOCK_VIEW_CASTLE ? 3 : 2);
 }
 
 static bool pause_menu_confirm_pressed(void) {
@@ -3360,6 +3620,8 @@ s8 gHudFlash = 0;
 
 s16 render_pause_courses_and_castle(void) {
     s16 num;
+    bool exitsAvailable = (gMarioStates[0].action & ACT_FLAG_PAUSE_EXIT)
+        || (Cheats.EnableCheats && Cheats.ExitAnywhere);
 
 #ifdef VERSION_EU
     gInGameLanguage = eu_get_language();
@@ -3414,9 +3676,7 @@ s16 render_pause_courses_and_castle(void) {
             render_pause_red_coins();
 
 /* Added support for the "Exit course at any time" cheat */
-            if ((gMarioStates[0].action & ACT_FLAG_PAUSE_EXIT) || (Cheats.EnableCheats && Cheats.ExitAnywhere)) {
-                render_pause_course_options(99, 108, &gDialogLineNum, 15);
-            }
+            render_pause_course_options(99, 108, &gDialogLineNum, 15, exitsAvailable);
 
             if (pause_menu_confirm_pressed()) {
                 if (gDialogLineNum == 2) {
@@ -3431,9 +3691,9 @@ s16 render_pause_courses_and_castle(void) {
                 gDialogBoxState = DIALOG_STATE_OPENING;
                 gMenuMode = -1;
 
-                if (gDialogLineNum == 3) {
+                if (exitsAvailable && gDialogLineNum == 3) {
                     num = 4;
-                } else if (gDialogLineNum == 4) {
+                } else if (exitsAvailable && gDialogLineNum == 4) {
                     num = 2;
                 } else {
                     num = 1;
@@ -3563,10 +3823,6 @@ void print_hud_course_complete_coins(s16 x, s16 y) {
             gCourseCompleteCoins++;
             play_sound(SOUND_MENU_YOSHI_GAIN_LIVES, gDefaultSoundArgs);
 
-            if (gCourseCompleteCoins == 50 || gCourseCompleteCoins == 100 || gCourseCompleteCoins == 150) {
-                play_sound(SOUND_GENERAL_COLLECT_1UP, gDefaultSoundArgs);
-                gMarioState[0].numLives++;
-            }
         }
 
         if (gHudDisplay.coins == gCourseCompleteCoins && gGotFileCoinHiScore != 0) {
@@ -3856,6 +4112,9 @@ s16 render_course_complete_screen(void) {
 s16 render_menus_and_dialogs() {
     s16 mode = 0;
 
+    // Object exhaustion shading is tracked by the PC renderer. Menus are not
+    // object display lists, so explicitly return to the normal shader state.
+    gDPNoOpTag(gDisplayListHead++, SM64AP_VISUAL_TAG_BASE | SM64AP_VISUAL_NORMAL);
     create_dl_ortho_matrix();
 
     if (gMenuMode != -1) {
@@ -3885,5 +4144,6 @@ s16 render_menus_and_dialogs() {
         render_dialog_entries();
         gDialogColorFadeTimer = (s16) gDialogColorFadeTimer + 0x1000;
     }
+    gDPNoOpTag(gDisplayListHead++, SM64AP_VISUAL_TAG_BASE | SM64AP_VISUAL_NORMAL);
     return mode;
 }

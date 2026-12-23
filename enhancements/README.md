@@ -16,6 +16,11 @@ Your changes will be stored in the .patch file you specify.
 
 The following enhancements are included in this directory:
 
+## Automatic Bowser Spin - `Auto.Bowser.Spin.patch`
+
+While holding Bowser's tail, holding the joystick in any direction automatically spins Bowser.
+This may prevent wear on your joystick.
+
 ## 60 FPS - `60fps_ex.patch`
 
 This allows the game to be rendered at 60 FPS instead of 30 FPS by interpolation (game logic still runs at 30 FPS).
@@ -30,11 +35,3 @@ This adds various new actions to Mario's moveset, including moves from Sunshine 
 
 Information about the added moves can be found at the [original patch repo (sm64-port branch)](https://github.com/TheGag96/sm64-port/blob/extended_moveset/README.md).
 If any bugs occur using this patch, report them in the Archipelago discord or [the sm64ex archipelago repo](https://github.com/N00byKing/sm64ex), NOT in the patch repo!
-
-## Stop Mode - `stop_mode.patch`
-
-Restores vanilla stop mode behavior, where Mario exits the level after collecting a star.
-
-By default, this fork has nonstop mode always enabled. Holding `L` while collecting a star disables nonstop mode and allows you to leave the level normally.
-
-Any map changes require you to leave the level to take effect. Apply this patch if you want vanilla star-exit behavior instead.

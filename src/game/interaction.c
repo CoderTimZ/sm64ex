@@ -700,7 +700,7 @@ u32 take_damage_from_interact_object(struct MarioState *m) {
         damage = 0;
     }
 
-    m->hurtCounter += 4 * damage;
+    m->hurtCounter += SM64AP_ApplyDamageDodge(4 * damage);
 
     queue_rumble_data(5, 80);
     set_camera_shake_from_hit(shake);
@@ -758,6 +758,7 @@ u32 interact_coin(struct MarioState *m, UNUSED u32 interactType, struct Object *
     m->numCoins += o->oDamageOrCoinValue;
     m->healCounter += 4 * o->oDamageOrCoinValue;
     SM64AP_CheckCoinCount(gCurrCourseNum, m->numCoins);
+    SM64AP_CheckGlobalCoinCount();
     spawn_outstanding_permanent_coin_star();
 
     o->oInteractStatus = INT_STATUS_INTERACTED;
@@ -832,6 +833,9 @@ u32 interact_star_or_key(struct MarioState *m, UNUSED u32 interactType, struct O
 
         starIndex = (o->oBehParams >> 24) & 0x1F;
         save_file_collect_star_or_key(m->numCoins, starIndex);
+        if (grandStar) {
+            SM64AP_CollectGrandStar();
+        }
 
         m->numStars =
             save_file_get_total_star_count(gCurrSaveFileNum - 1, COURSE_MIN - 1, COURSE_MAX - 1);
@@ -847,7 +851,8 @@ u32 interact_star_or_key(struct MarioState *m, UNUSED u32 interactType, struct O
         // func_802521A0
 #endif
 
-        if (grandStar) {
+        if ((grandStar || gCurrLevelNum == LEVEL_BOWSER_1 || gCurrLevelNum == LEVEL_BOWSER_2)
+            && SM64AP_ShouldStartEnding()) {
             return set_mario_action(m, ACT_JUMBO_STAR_CUTSCENE, 0);
         }
 
@@ -1098,7 +1103,16 @@ u32 interact_door(struct MarioState *m, UNUSED u32 interactType, struct Object *
     s16 orignumstars = get_door_id(o);
 
     if (m->action == ACT_WALKING || m->action == ACT_DECELERATING) {
-        if (ap_castle_door_is_replaced_star_door(orignumstars)) {
+        if (orignumstars == 0xFE) {
+            if (SM64AP_HavePainting(COURSE_COTMC)) {
+                m->interactObj = o;
+                m->usedObj = o;
+                return set_mario_action(m, ACT_ENTERING_STAR_DOOR, should_push_or_pull_door(m, o));
+            } else if (!sDisplayingDoorText) {
+                sDisplayingDoorText = TRUE;
+                return set_mario_action(m, ACT_READING_AUTOMATIC_DIALOG, DIALOG_022 << 16);
+            }
+        } else if (ap_castle_door_is_replaced_star_door(orignumstars)) {
             return interact_ap_castle_key_door(m, o, orignumstars);
         } else {
             s16 requiredNumStars = SM64AP_GetRequiredStars(orignumstars);
@@ -1688,6 +1702,8 @@ u32 interact_cap(struct MarioState *m, UNUSED u32 interactType, struct Object *o
                 break;
         }
 
+        capTime = SM64AP_ScaleCapTimer(capFlag, capTime);
+
         if (capTime > m->capTimer) {
             m->capTimer = capTime;
         }
@@ -1931,8 +1947,25 @@ void update_arch_delayed_items(struct MarioState *m) {
             }
             break;
         case SM64AP_ID_BONK_TRAP:
-            interact = spawn_object(m->marioObj, MODEL_NONE, bhvSmallParticleBubbles);
-            interact_bully(m, INTERACT_BULLY, interact);
+            // Do not route this through interact_bully with a particle object.
+            // Particle objects have no Bully hitbox radius, which makes the
+            // Bully collision math divide by zero and corrupt Mario's motion.
+            mario_stop_riding_and_holding(m);
+            m->faceAngle[1] = random_u16();
+            m->forwardVel = -16.0f;
+            m->invincTimer = 2;
+            update_mario_sound_and_camera(m);
+            play_sound(SOUND_MARIO_EEUH, m->marioObj->header.gfx.cameraToObject);
+            play_sound(SOUND_OBJ_BULLY_METAL, m->marioObj->header.gfx.cameraToObject);
+            queue_rumble_data(5, 80);
+            if (m->action & (ACT_FLAG_SWIMMING | ACT_FLAG_METAL_WATER)) {
+                m->vel[1] = 20.0f;
+                drop_and_set_mario_action(m, ACT_BACKWARD_WATER_KB, 0);
+            } else if (m->action & (ACT_FLAG_AIR | ACT_FLAG_ON_POLE | ACT_FLAG_HANGING)) {
+                drop_and_set_mario_action(m, ACT_BACKWARD_AIR_KB, 0);
+            } else {
+                drop_and_set_mario_action(m, ACT_SOFT_BACKWARD_GROUND_KB, 0);
+            }
             break;
         case SM64AP_ID_FIRE_TRAP:
             interact = spawn_object(m->marioObj, MODEL_RED_FLAME, bhvFlameLargeBurningOut);
@@ -1940,7 +1973,7 @@ void update_arch_delayed_items(struct MarioState *m) {
             break;
         case SM64AP_ID_ELEC_TRAP:
             interact = spawn_object(m->marioObj, MODEL_NONE, bhvSmallParticleBubbles);
-            m->hurtCounter += 4; // hurt for one pip
+            m->hurtCounter += SM64AP_ApplyDamageDodge(4); // hurt for one pip
             interact_shock(m, INTERACT_SHOCK, interact);
             break;
         case SM64AP_ID_CHUCK_TRAP:
@@ -2028,8 +2061,14 @@ void mario_process_interactions(struct MarioState *m) {
     update_arch_delayed_items(m);
 }
 
+s32 is_position_below_death_barrier(struct Surface *floor, f32 posY, f32 floorHeight) {
+    return floor != NULL
+        && (floor->type == SURFACE_DEATH_PLANE || floor->type == SURFACE_VERTICAL_WIND)
+        && posY < floorHeight + 2048.0f;
+}
+
 void check_death_barrier(struct MarioState *m) {
-    if (m->pos[1] < m->floorHeight + 2048.0f) {
+    if (is_position_below_death_barrier(m->floor, m->pos[1], m->floorHeight)) {
         if (level_trigger_warp(m, WARP_OP_WARP_FLOOR) == 20 && !(m->flags & MARIO_UNKNOWN_18)) {
             play_sound(SOUND_MARIO_WAAAOOOW, m->marioObj->header.gfx.cameraToObject);
         }
@@ -2039,7 +2078,7 @@ void check_death_barrier(struct MarioState *m) {
 void check_lava_boost(struct MarioState *m) {
     if (!(m->action & ACT_FLAG_RIDING_SHELL) && m->pos[1] < m->floorHeight + 10.0f) {
         if (!(m->flags & MARIO_METAL_CAP)) {
-            m->hurtCounter += (m->flags & MARIO_CAP_ON_HEAD) ? 12 : 18;
+            m->hurtCounter += SM64AP_ApplyDamageDodge((m->flags & MARIO_CAP_ON_HEAD) ? 12 : 18);
         }
 
         update_mario_sound_and_camera(m);

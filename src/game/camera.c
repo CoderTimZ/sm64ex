@@ -2,6 +2,7 @@
 
 #define INCLUDED_FROM_CAMERA_C
 
+#include "sm64ap.h"
 #include "prevent_bss_reordering.h"
 #include "sm64.h"
 #include "camera.h"
@@ -1534,6 +1535,63 @@ s32 update_fixed_camera(struct Camera *c, Vec3f focus, UNUSED Vec3f pos) {
 /**
  * Updates the camera during a boss fight
  */
+#ifdef BETTERCAMERA
+#define BOSS_FIGHT_NEWCAM_STICK_DEADZONE 20
+
+static void handle_bettercam_boss_fight_movement(struct Camera *c) {
+    u16 buttonPressed = gPlayer1Controller->buttonPressed;
+    u16 buttonDown = gPlayer1Controller->buttonDown;
+    u16 maskedCButtons = 0;
+    s16 stickX = gPlayer1Controller->extStickX;
+    s16 stickY = gPlayer1Controller->extStickY;
+    s16 adjustedY;
+
+    if (!newcam_active) {
+        handle_c_button_movement(c);
+        return;
+    }
+
+    if (ABS(stickX) > BOSS_FIGHT_NEWCAM_STICK_DEADZONE) {
+        maskedCButtons |= L_CBUTTONS | R_CBUTTONS;
+    }
+    if (ABS(stickY) > BOSS_FIGHT_NEWCAM_STICK_DEADZONE) {
+        maskedCButtons |= U_CBUTTONS | D_CBUTTONS;
+    }
+
+    if (maskedCButtons) {
+        gPlayer1Controller->buttonPressed &= ~maskedCButtons;
+        gPlayer1Controller->buttonDown &= ~maskedCButtons;
+    }
+    handle_c_button_movement(c);
+    if (maskedCButtons) {
+        gPlayer1Controller->buttonPressed = buttonPressed;
+        gPlayer1Controller->buttonDown = buttonDown;
+    }
+
+    if (ABS(stickX) > BOSS_FIGHT_NEWCAM_STICK_DEADZONE) {
+        gCameraMovementFlags &= ~(CAM_MOVE_ROTATE_RIGHT | CAM_MOVE_ROTATE_LEFT);
+        if (sCSideButtonYaw == 0) {
+            play_sound_cbutton_side();
+        }
+        sCSideButtonYaw = (stickX * ivrt(0) < 0) ? 0x1000 : -0x1000;
+    }
+
+    if (ABS(stickY) > BOSS_FIGHT_NEWCAM_STICK_DEADZONE) {
+        adjustedY = stickY * ivrt(1);
+        if (adjustedY > 0) {
+            if (gCameraMovementFlags & CAM_MOVE_ZOOMED_OUT) {
+                gCameraMovementFlags &= ~CAM_MOVE_ZOOMED_OUT;
+                play_sound_cbutton_up();
+            }
+        } else if (!(gCameraMovementFlags & CAM_MOVE_ZOOMED_OUT)) {
+            gCameraMovementFlags |= CAM_MOVE_ZOOMED_OUT;
+            sZoomAmount = gCameraZoomDist + 400.f;
+            play_sound_cbutton_down();
+        }
+    }
+}
+#endif
+
 s32 update_boss_fight_camera(struct Camera *c, Vec3f focus, Vec3f pos) {
     struct Object *o;
     UNUSED u8 filler2[12];
@@ -1554,7 +1612,11 @@ s32 update_boss_fight_camera(struct Camera *c, Vec3f focus, Vec3f pos) {
     Vec3f secondFocus;
     Vec3f holdFocOffset = { 0.f, -150.f, -125.f };
 
+#ifdef BETTERCAMERA
+    handle_bettercam_boss_fight_movement(c);
+#else
     handle_c_button_movement(c);
+#endif
 
     // Start camera shakes if bowser jumps or gets thrown.
     if (sMarioCamState->cameraEvent == CAM_EVENT_BOWSER_JUMP) {
@@ -3375,6 +3437,9 @@ void init_camera(struct Camera *c) {
     // Set the camera's starting position or start a cutscene for certain levels
     switch (gCurrLevelNum) {
         case LEVEL_BOWSER_1:
+            if (!SM64AP_HaveBowser(gCurrLevelNum)) {
+                break;
+            }
 #ifndef VERSION_JP
             if (gCurrDemoInput == NULL) {
                 start_cutscene(c, CUTSCENE_ENTER_BOWSER_ARENA);
@@ -3386,9 +3451,15 @@ void init_camera(struct Camera *c) {
 #endif
             break;
         case LEVEL_BOWSER_2:
+            if (!SM64AP_HaveBowser(gCurrLevelNum)) {
+                break;
+            }
             start_cutscene(c, CUTSCENE_ENTER_BOWSER_ARENA);
             break;
         case LEVEL_BOWSER_3:
+            if (!SM64AP_HaveBowser(gCurrLevelNum)) {
+                break;
+            }
             start_cutscene(c, CUTSCENE_ENTER_BOWSER_ARENA);
             break;
 
@@ -5202,7 +5273,9 @@ u8 get_cutscene_from_mario_status(struct Camera *c) {
         }
         if (SURFACE_IS_PAINTING_WARP(sMarioGeometry.currFloorType)) {
             struct WarpNode* warpNode = get_painting_warp_node();
-            if (SM64AP_HavePaintingForArea(gLevelToCourseNumTable[warpNode->destLevel - 1], warpNode->destArea))
+            if (warpNode != NULL
+                && SM64AP_HavePaintingForArea(
+                    gLevelToCourseNumTable[warpNode->destLevel - 1], warpNode->destArea))
                 cutscene = CUTSCENE_ENTER_PAINTING;
             else
                 cutscene = 0;
@@ -5223,8 +5296,9 @@ u8 get_cutscene_from_mario_status(struct Camera *c) {
                 }
                 break;
             case ACT_SPECIAL_DEATH_EXIT:
-                if (gPrevLevel == LEVEL_BOWSER_1 || gPrevLevel == LEVEL_BOWSER_2
-                    || gPrevLevel == LEVEL_BOWSER_3) {
+                if (SM64AP_GetPrevEntrance() == LEVEL_BOWSER_1
+                    || SM64AP_GetPrevEntrance() == LEVEL_BOWSER_2
+                    || SM64AP_GetPrevEntrance() == LEVEL_BOWSER_3) {
                     cutscene = CUTSCENE_EXIT_BOWSER_DEATH;
                 } else {
                     cutscene = CUTSCENE_NONPAINTING_DEATH;
@@ -9188,7 +9262,7 @@ BAD_RETURN(s32) cutscene_non_painting_set_cam_pos(struct Camera *c) {
     struct Surface *floor;
     UNUSED Vec3f unused2;
 
-    switch (gPrevLevel) {
+    switch (SM64AP_GetPrevEntrance()) {
         case LEVEL_HMC:
             vec3f_set(c->pos, 3465.f, -1008.f, -2961.f);
             break;
@@ -9218,8 +9292,8 @@ BAD_RETURN(s32) cutscene_non_painting_set_cam_pos(struct Camera *c) {
 BAD_RETURN(s32) cutscene_non_painting_set_cam_focus(struct Camera *c) {
     offset_rotated(c->focus, sCutsceneVars[7].point, sCutsceneVars[6].point, sCutsceneVars[7].angle);
 
-    if ((gPrevLevel == LEVEL_COTMC) || (gPrevLevel == LEVEL_HMC) || (gPrevLevel == LEVEL_RR)
-        || (gPrevLevel == LEVEL_WMOTR)) {
+    if ((SM64AP_GetPrevEntrance() == LEVEL_COTMC) || (SM64AP_GetPrevEntrance() == LEVEL_HMC)
+        || (SM64AP_GetPrevEntrance() == LEVEL_RR) || (SM64AP_GetPrevEntrance() == LEVEL_WMOTR)) {
         c->focus[0] = c->pos[0] + (sMarioCamState->pos[0] - c->pos[0]) * 0.7f;
         c->focus[1] = c->pos[1] + (sMarioCamState->pos[1] - c->pos[1]) * 0.4f;
         c->focus[2] = c->pos[2] + (sMarioCamState->pos[2] - c->pos[2]) * 0.7f;
@@ -9342,7 +9416,7 @@ BAD_RETURN(s32) cutscene_exit_bowser_death(struct Camera *c) {
  * This overrides cutscene_non_painting_death_start()
  */
 BAD_RETURN(s32) cutscene_non_painting_death_override_offset(UNUSED struct Camera *c) {
-    switch (gPrevLevel) {
+    switch (SM64AP_GetPrevEntrance()) {
         case LEVEL_HMC:
             vec3f_set(sCutsceneVars[5].point, 187.f, 369.f, -197.f);
             break;
@@ -10130,7 +10204,7 @@ BAD_RETURN(s32) cutscene_exit_painting_start(struct Camera *c) {
     vec3f_set(sCutsceneVars[2].point, 258.f, -352.f, 1189.f);
     vec3f_set(sCutsceneVars[1].point, 65.f, -155.f, 444.f);
 
-    if (gPrevLevel == LEVEL_TTM) {
+    if (SM64AP_GetPrevEntrance() == LEVEL_TTM) {
         sCutsceneVars[1].point[1] = 0.f;
         sCutsceneVars[1].point[2] = 0.f;
     }
@@ -10197,7 +10271,7 @@ BAD_RETURN(s32) cutscene_exit_painting(struct Camera *c) {
     cutscene_event(cutscene_exit_painting_move_to_floor, c, 5, -1);
 
     //! Hardcoded position. TTM's painting is close to an opposite wall, so just fix the pos.
-    if (gPrevLevel == LEVEL_TTM) {
+    if (SM64AP_GetPrevEntrance() == LEVEL_TTM) {
         vec3f_set(c->pos, -296.f, 1261.f, 3521.f);
     }
 

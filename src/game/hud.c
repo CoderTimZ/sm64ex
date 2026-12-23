@@ -6,6 +6,7 @@
 #include "gfx_dimensions.h"
 #include "game_init.h"
 #include "level_update.h"
+#include "mario.h"
 #include "camera.h"
 #include "print.h"
 #include "ingame_menu.h"
@@ -266,15 +267,6 @@ void render_hud_power_meter(void) {
 #define HUD_TOP_Y 209
 #endif
 
-/**
- * Renders the amount of lives Mario has.
- */
-void render_hud_mario_lives(void) {
-    print_text(GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(22), HUD_TOP_Y, ","); // 'Mario Head' glyph
-    print_text(GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(38), HUD_TOP_Y, "*"); // 'X' glyph
-    print_text_fmt_int(GFX_DIMENSIONS_RECT_FROM_LEFT_EDGE(54), HUD_TOP_Y, "%d", gHudDisplay.lives);
-}
-
 #ifdef VERSION_JP
 #define HUD_TOP_RIGHT_COUNTER_X 73
 #else
@@ -365,6 +357,24 @@ void render_hud_timer(void) {
     render_hud_tex_lut(GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(81), 32, (*hudLUT)[GLYPH_APOSTROPHE]);
     render_hud_tex_lut(GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(46), 32, (*hudLUT)[GLYPH_DOUBLE_QUOTE]);
     gSPDisplayList(gDisplayListHead++, dl_hud_img_end);
+}
+
+static void render_cap_timer_row(const char *label, u16 frames, s32 y) {
+    s32 seconds = frames / 30;
+    s32 tenths = (frames % 30) / 3;
+    s32 x = GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(150);
+
+    print_text(x, y, label);
+    print_text_fmt_int(GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(seconds >= 100 ? 58 : 48), y, "%02d", seconds);
+    print_text_fmt_int(GFX_DIMENSIONS_RECT_FROM_RIGHT_EDGE(14), y, "%d", tenths);
+}
+
+static void render_cap_timers(bool raceTimerVisible) {
+    if (gMarioState == NULL || gMarioState->capTimer == 0
+        || !(gMarioState->flags & (MARIO_WING_CAP | MARIO_VANISH_CAP | MARIO_METAL_CAP))) {
+        return;
+    }
+    render_cap_timer_row("CAP", gMarioState->capTimer, raceTimerVisible ? 165 : 185);
 }
 
 static void render_hud_last_location_check(void) {
@@ -471,10 +481,6 @@ void render_hud(void) {
             render_hud_cannon_reticle();
         }
 
-        if (hudDisplayFlags & HUD_DISPLAY_FLAG_LIVES && configHUD) {
-            render_hud_mario_lives();
-        }
-
         if (hudDisplayFlags & HUD_DISPLAY_FLAG_COIN_COUNT && configHUD) {
             render_hud_coins();
         }
@@ -494,6 +500,9 @@ void render_hud(void) {
 
         if (hudDisplayFlags & HUD_DISPLAY_FLAG_TIMER && configHUD) {
             render_hud_timer();
+        }
+        if (configHUD) {
+            render_cap_timers((hudDisplayFlags & HUD_DISPLAY_FLAG_TIMER) != 0);
         }
 
         render_hud_last_location_check();

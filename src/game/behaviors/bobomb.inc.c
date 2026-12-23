@@ -5,7 +5,7 @@ static struct ObjectHitbox sBobombHitbox = {
     /* downOffset:        */ 0,
     /* damageOrCoinValue: */ 0,
     /* health:            */ 0,
-    /* numLootCoins:      */ 0,
+    /* numLootCoins:      */ 1,
     /* radius:            */ 65,
     /* height:            */ 113,
     /* hurtboxRadius:     */ 0,
@@ -64,6 +64,8 @@ void bobomb_check_interactions(void) {
         o->oAction = BOBOMB_ACT_EXPLODE;
 }
 
+static s32 bobomb_check_floor_or_void_death(s16 collisionFlags);
+
 void bobomb_act_patrol(void) {
     UNUSED s8 filler[4];
     UNUSED s16 sp22;
@@ -78,7 +80,7 @@ void bobomb_act_patrol(void) {
         o->oBobombFuseLit = 1;
         o->oAction = BOBOMB_ACT_CHASE_MARIO;
     }
-    obj_check_floor_death(collisionFlags, sObjFloor);
+    bobomb_check_floor_or_void_death(collisionFlags);
 }
 
 void bobomb_act_chase_mario(void) {
@@ -94,14 +96,37 @@ void bobomb_act_chase_mario(void) {
         cur_obj_play_sound_2(SOUND_OBJ_BOBOMB_WALK);
 
     obj_turn_toward_object(o, gMarioObject, 16, 0x800);
+    bobomb_check_floor_or_void_death(collisionFlags);
+}
+
+static s32 bobomb_check_floor_or_void_death(s16 collisionFlags) {
+    s32 previousAction = o->oAction;
+
+    // Record the Bob-omb's coin before vanilla floor handling changes its
+    // action and returns early on death-plane surfaces.
+    if (SM64AP_NoDespawn()
+        && obj_reached_mario_death_surface_with_floor(
+            o, sObjFloor, sObjFloorHeight, collisionFlags & OBJ_COL_FLAG_GROUNDED)) {
+        obj_collect_loot_coins_without_contact(o, o->oNumLootCoins);
+        o->oAction = BOBOMB_ACT_DEATH_PLANE_DEATH;
+        return TRUE;
+    }
+
     obj_check_floor_death(collisionFlags, sObjFloor);
+    if (o->oAction != previousAction) {
+        return TRUE;
+    }
+
+    return FALSE;
 }
 
 void bobomb_act_launched(void) {
     s16 collisionFlags = 0;
     collisionFlags = object_step();
-    if ((collisionFlags & OBJ_COL_FLAG_GROUNDED) == OBJ_COL_FLAG_GROUNDED)
+    if (!bobomb_check_floor_or_void_death(collisionFlags)
+        && (collisionFlags & OBJ_COL_FLAG_GROUNDED) == OBJ_COL_FLAG_GROUNDED) {
         o->oAction = BOBOMB_ACT_EXPLODE; /* bit 0 */
+    }
 }
 
 void generic_bobomb_free_loop(void) {
@@ -232,7 +257,15 @@ void curr_obj_random_blink(s32 *blinkTimer) {
 
 void bhv_bobomb_loop(void) {
     s8 dustPeriodMinus1;
-    if (is_point_within_radius_of_mario(o->oPosX, o->oPosY, o->oPosZ, 4000) != 0) {
+    s32 isNearMario = is_point_within_radius_of_mario(o->oPosX, o->oPosY, o->oPosZ, 4000) != 0;
+    s32 mustFinishFall = SM64AP_NoDespawn()
+        && o->oHeldState == HELD_FREE
+        && (o->oVelY < 0.0f || o->oPosY < o->oHomeY - 100.0f);
+
+    // TTM Bob-ombs can fall outside their normal update radius before reaching
+    // the death plane, then stop there with zero vertical velocity. Keep them
+    // active below their home so their coin can still be recorded.
+    if (isNearMario || mustFinishFall) {
         switch (o->oHeldState) {
             case HELD_FREE:
                 bobomb_free_loop();

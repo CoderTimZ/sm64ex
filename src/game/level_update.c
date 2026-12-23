@@ -164,6 +164,7 @@ s16 sCurrPlayMode;
 u16 D_80339ECA;
 s16 sTransitionTimer;
 u8 gPauseExitCourseSkipDoneScreen = FALSE;
+static s32 sSM64APReturnStyleOverride = SM64AP_RETURN_STYLE_AUTO;
 void (*sTransitionUpdate)(s16 *);
 struct WarpDest sWarpDest;
 s16 D_80339EE0;
@@ -294,17 +295,20 @@ void set_mario_initial_cap_powerup(struct MarioState *m) {
     switch (capCourseIndex) {
         case COURSE_COTMC - COURSE_CAP_COURSES:
             m->flags |= MARIO_METAL_CAP | MARIO_CAP_ON_HEAD;
-            m->capTimer = 600;
+            m->capTimer = SM64AP_HaveLevelCapOrGlobal(SM64AP_LEVEL_CAP_COTMC_METAL)
+                ? SM64AP_ScaleCapTimer(MARIO_METAL_CAP, 600) : 600;
             break;
 
         case COURSE_TOTWC - COURSE_CAP_COURSES:
             m->flags |= MARIO_WING_CAP | MARIO_CAP_ON_HEAD;
-            m->capTimer = 1200;
+            m->capTimer = SM64AP_HaveLevelCapOrGlobal(SM64AP_LEVEL_CAP_TOTWC_WING)
+                ? SM64AP_ScaleCapTimer(MARIO_WING_CAP, 1200) : 1200;
             break;
 
         case COURSE_VCUTM - COURSE_CAP_COURSES:
             m->flags |= MARIO_VANISH_CAP | MARIO_CAP_ON_HEAD;
-            m->capTimer = 600;
+            m->capTimer = SM64AP_HaveLevelCapOrGlobal(SM64AP_LEVEL_CAP_VCUTM_VANISH)
+                ? SM64AP_ScaleCapTimer(MARIO_VANISH_CAP, 600) : 600;
             break;
     }
 }
@@ -372,20 +376,45 @@ void set_mario_initial_action(struct MarioState *m, u32 spawnType, u32 actionArg
 
 void init_mario_after_warp(void) {
     struct ObjectWarpNode *spawnNode = area_get_warp_node(sWarpDest.nodeId);
-    u32 marioSpawnType = get_mario_spawn_type(spawnNode->object);
+    if (spawnNode == NULL || spawnNode->object == NULL) {
+        // Entrance shuffle can return to an area whose vanilla exit node does
+        // not exist there. Use the area's normal start instead of
+        // dereferencing an invalid node or borrowing an unrelated exit type.
+        spawnNode = area_get_warp_node(0x0A);
+        if (spawnNode == NULL || spawnNode->object == NULL) {
+            for (spawnNode = gCurrentArea->warpNodes;
+                 spawnNode != NULL && spawnNode->object == NULL;
+                 spawnNode = spawnNode->next) {
+            }
+        }
+        if (spawnNode != NULL) {
+            sWarpDest.nodeId = spawnNode->node.id;
+        }
+    }
+    struct Object *spawnObject = spawnNode != NULL ? spawnNode->object : NULL;
+    u32 marioSpawnType = spawnObject != NULL
+        ? get_mario_spawn_type(spawnObject) : MARIO_SPAWN_INSTANT_ACTIVE;
+    s32 actionArg = sWarpDest.arg;
+
+    SM64AP_SetVisitZone(gCurrLevelNum, sWarpDest.areaIdx);
 
     if (gMarioState->action != ACT_UNINITIALIZED) {
-        gPlayerSpawnInfos[0].startPos[0] = (s16) spawnNode->object->oPosX;
-        gPlayerSpawnInfos[0].startPos[1] = (s16) spawnNode->object->oPosY;
-        gPlayerSpawnInfos[0].startPos[2] = (s16) spawnNode->object->oPosZ;
+        if (spawnObject != NULL) {
+            gPlayerSpawnInfos[0].startPos[0] = (s16) spawnObject->oPosX;
+            gPlayerSpawnInfos[0].startPos[1] = (s16) spawnObject->oPosY;
+            gPlayerSpawnInfos[0].startPos[2] = (s16) spawnObject->oPosZ;
 
-        gPlayerSpawnInfos[0].startAngle[0] = 0;
-        gPlayerSpawnInfos[0].startAngle[1] = spawnNode->object->oMoveAngleYaw;
-        gPlayerSpawnInfos[0].startAngle[2] = 0;
+            gPlayerSpawnInfos[0].startAngle[0] = 0;
+            gPlayerSpawnInfos[0].startAngle[1] = spawnObject->oMoveAngleYaw;
+            gPlayerSpawnInfos[0].startAngle[2] = 0;
+        }
 
         if (marioSpawnType == MARIO_SPAWN_DOOR_WARP) {
-            init_door_warp(&gPlayerSpawnInfos[0], sWarpDest.arg);
+            init_door_warp(&gPlayerSpawnInfos[0], actionArg);
         }
+        SM64AP_ApplyPendingReturnSpawn(
+            gPlayerSpawnInfos[0].startPos, gPlayerSpawnInfos[0].startAngle,
+            &marioSpawnType, &actionArg);
 
         if (sWarpDest.type == WARP_TYPE_CHANGE_LEVEL || sWarpDest.type == WARP_TYPE_CHANGE_AREA) {
             gPlayerSpawnInfos[0].areaIndex = sWarpDest.areaIdx;
@@ -393,10 +422,10 @@ void init_mario_after_warp(void) {
         }
 
         init_mario();
-        set_mario_initial_action(gMarioState, marioSpawnType, sWarpDest.arg);
+        set_mario_initial_action(gMarioState, marioSpawnType, actionArg);
 
-        gMarioState->interactObj = spawnNode->object;
-        gMarioState->usedObj = spawnNode->object;
+        gMarioState->interactObj = spawnObject;
+        gMarioState->usedObj = spawnObject;
     }
 
     reset_camera(gCurrentArea->camera);
@@ -570,6 +599,9 @@ void check_instant_warp(void) {
 
 s16 music_changed_through_warp(s16 arg) {
     struct ObjectWarpNode *warpNode = area_get_warp_node(arg);
+    if (warpNode == NULL || warpNode->node.destArea < 1 || warpNode->node.destArea >= 8) {
+        return FALSE;
+    }
     s16 levelNum = warpNode->node.destLevel & 0x7F;
 
 #if BUGFIX_KOOPA_RACE_MUSIC
@@ -617,11 +649,15 @@ s16 music_changed_through_warp(s16 arg) {
  * Set the current warp type and destination level/area/node.
  */
 
-void initiate_warp_with_source(s16 destLevel, s16 destArea, s16 destWarpNode, s32 arg3, s32 sourceEntrance) {
+void initiate_warp_with_source(s16 destLevel, s16 destArea, s16 destWarpNode, s32 arg3,
+                               s32 sourceEntrance, s16 sourceWarpNode) {
     SM64AP_RedirectWarp(&gCurrLevelNum, &destLevel, &(gCurrentArea->index), &destArea, &destWarpNode,
-                        sSourceWarpNodeId == WARP_NODE_DEATH, sDelayedWarpOp, sourceEntrance);
+                        sourceWarpNode == WARP_NODE_DEATH, sDelayedWarpOp, sourceEntrance,
+                        sourceWarpNode, &arg3, sSM64APReturnStyleOverride);
     if (destWarpNode >= WARP_NODE_CREDITS_MIN) {
         sWarpDest.type = WARP_TYPE_CHANGE_LEVEL;
+    } else if (SM64AP_ConsumeForceAreaReload()) {
+        sWarpDest.type = WARP_TYPE_CHANGE_AREA;
     } else if (destLevel != gCurrLevelNum) {
         sWarpDest.type = WARP_TYPE_CHANGE_LEVEL;
     } else if (destArea != gCurrentArea->index) {
@@ -637,7 +673,7 @@ void initiate_warp_with_source(s16 destLevel, s16 destArea, s16 destWarpNode, s3
 }
 
 void initiate_warp(s16 destLevel, s16 destArea, s16 destWarpNode, s32 arg3) {
-    initiate_warp_with_source(destLevel, destArea, destWarpNode, arg3, 0);
+    initiate_warp_with_source(destLevel, destArea, destWarpNode, arg3, 0, sSourceWarpNodeId);
 }
 
 // From Surface 0xD3 to 0xFC
@@ -711,6 +747,21 @@ void reject_mario_from_painting(s16 courseNum, s16 destArea) {
 
     if (courseNum == COURSE_RR || courseNum == COURSE_WMOTR) {
         reject_mario_from_locked_third_floor_alcove(gMarioState);
+        return;
+    }
+
+    if (courseNum == COURSE_PSS || courseNum == COURSE_SA) {
+        s16 yaw = gMarioState->faceAngle[1];
+        gMarioState->pos[0] -= sins(yaw) * 150.0f;
+        gMarioState->pos[1] += 30.0f;
+        gMarioState->pos[2] -= coss(yaw) * 150.0f;
+        vec3f_copy(gMarioState->marioObj->header.gfx.pos, gMarioState->pos);
+        gMarioState->marioObj->oPosX = gMarioState->pos[0];
+        gMarioState->marioObj->oPosY = gMarioState->pos[1];
+        gMarioState->marioObj->oPosZ = gMarioState->pos[2];
+        gMarioState->forwardVel = -20.0f;
+        set_mario_action(gMarioState, ACT_HARD_BACKWARD_AIR_KB, 0);
+        play_sound(SOUND_GENERAL_PAINTING_EJECT, gDefaultSoundArgs);
         return;
     }
 
@@ -788,8 +839,9 @@ void initiate_painting_warp(void) {
                     D_8032C9E0 = FALSE;
                 }
 
-                initiate_warp_with_source(warpNode.destLevel & 0x7F, warpNode.destArea, warpNode.destNode, 0,
-                                          get_ap_painting_source_entrance(warpNode.destLevel & 0x7F));
+                initiate_warp_with_source(
+                    warpNode.destLevel & 0x7F, warpNode.destArea, warpNode.destNode, 0,
+                    get_ap_painting_source_entrance(warpNode.destLevel & 0x7F), pWarpNode->id);
                 check_if_should_set_warp_checkpoint(&warpNode);
 
                 play_transition_after_delay(WARP_TRANSITION_FADE_INTO_COLOR, 30, 255, 255, 255, 45);
@@ -847,9 +899,6 @@ s16 level_trigger_warp(struct MarioState *m, s32 warpOp) {
                 break;
 
             case WARP_OP_DEATH:
-                if (m->numLives == 0) {
-                    sDelayedWarpOp = WARP_OP_GAME_OVER;
-                }
                 sDelayedWarpTimer = 48;
                 sSourceWarpNodeId = WARP_NODE_DEATH;
                 play_transition(WARP_TRANSITION_FADE_INTO_BOWSER, 0x30, 0x00, 0x00, 0x00);
@@ -859,11 +908,7 @@ s16 level_trigger_warp(struct MarioState *m, s32 warpOp) {
             case WARP_OP_WARP_FLOOR:
                 sSourceWarpNodeId = WARP_NODE_WARP_FLOOR;
                 if (area_get_warp_node(sSourceWarpNodeId) == NULL) {
-                    if (m->numLives == 0) {
-                        sDelayedWarpOp = WARP_OP_GAME_OVER;
-                    } else {
-                        sSourceWarpNodeId = WARP_NODE_DEATH;
-                    }
+                    sSourceWarpNodeId = WARP_NODE_DEATH;
                 }
                 sDelayedWarpTimer = 20;
                 play_transition(WARP_TRANSITION_FADE_INTO_CIRCLE, 0x14, 0x00, 0x00, 0x00);
@@ -953,12 +998,6 @@ void initiate_delayed_warp(void) {
             }
         } else {
             switch (sDelayedWarpOp) {
-                case WARP_OP_GAME_OVER:
-                    save_file_reload();
-                    warp_special(-3);
-                    SM64AP_DeathLinkSend();
-                    break;
-
                 case WARP_OP_CREDITS_END:
                     warp_special(-1);
                     sound_banks_enable(2, 0x03F0);
@@ -991,6 +1030,21 @@ void initiate_delayed_warp(void) {
 
                 default:
                     warpNode = area_get_warp_node(sSourceWarpNodeId);
+
+                    // A shuffled return may request a vanilla death/exit node
+                    // that this physical zone does not define. Prefer its
+                    // ordinary exit, then its start, instead of crashing while
+                    // dispatching the delayed warp.
+                    if (warpNode == NULL) {
+                        warpNode = area_get_warp_node(WARP_NODE_F0);
+                    }
+                    if (warpNode == NULL) {
+                        warpNode = area_get_warp_node(0x0A);
+                    }
+                    if (warpNode == NULL) {
+                        sDelayedWarpOp = WARP_OP_NONE;
+                        break;
+                    }
 
                     initiate_warp(warpNode->node.destLevel & 0x7F, warpNode->node.destArea,
                                   warpNode->node.destNode, sDelayedWarpArg);
@@ -1029,10 +1083,6 @@ void update_hud_values(void) {
             }
         }
 
-        if (gMarioState->numLives > 100) {
-            gMarioState->numLives = 100;
-        }
-
 #if BUGFIX_MAX_LIVES
         if (gMarioState->numCoins > 999) {
             gMarioState->numCoins = 999;
@@ -1043,13 +1093,12 @@ void update_hud_values(void) {
         }
 #else
         if (gMarioState->numCoins > 999) {
-            gMarioState->numLives = (s8) 999; //! Wrong variable
+            gMarioState->numCoins = 999;
         }
 #endif
 
         gHudDisplay.stars = SM64AP_GetStars();
         SM64AP_PrintNext();
-        gHudDisplay.lives = gMarioState->numLives;
         gHudDisplay.keys = gMarioState->numKeys;
 
         if (numHealthWedges > gHudDisplay.wedges) {
@@ -1150,6 +1199,11 @@ s32 play_mode_paused(void) {
         if (gDebugLevelSelect) {
             fade_into_special_warp(-9, 1);
         } else {
+            // "Exit to Lobby" intentionally abandons every randomized
+            // entrance return. Do this before initiating the lobby warp so it
+            // cannot be mistaken for a course exit from the current chain.
+            SM64AP_ClearReturnStack();
+            gPauseExitCourseSkipDoneScreen = FALSE;
             initiate_warp(LEVEL_CASTLE, 1, 0x1F, 0);
             fade_into_special_warp(0, 0);
             gSavedCourseNum = COURSE_NONE;
@@ -1168,12 +1222,17 @@ s32 play_mode_paused(void) {
             if (warpNode != NULL) {
                 previousDelayedWarpOp = sDelayedWarpOp;
                 gPauseExitCourseSkipDoneScreen = TRUE;
+                sSM64APReturnStyleOverride = SM64AP_RETURN_STYLE_GROUND;
+                if (gPlayer1Controller->buttonDown & L_TRIG) {
+                    sSM64APReturnStyleOverride = SM64AP_RETURN_STYLE_DEATH;
+                }
                 sDelayedWarpOp = WARP_OP_STAR_EXIT;
                 // The F1 node supplies a destination for stages without F0, but this is still a
                 // course exit rather than a death warp. Area rando uses the source ID to distinguish them.
                 sSourceWarpNodeId = WARP_NODE_F0;
                 initiate_warp(warpNode->node.destLevel & 0x7F, warpNode->node.destArea,
                               warpNode->node.destNode, 0);
+                sSM64APReturnStyleOverride = SM64AP_RETURN_STYLE_AUTO;
                 sDelayedWarpOp = previousDelayedWarpOp;
                 fade_into_special_warp(0, 0);
                 gSavedCourseNum = COURSE_NONE;
@@ -1453,10 +1512,12 @@ s32 lvl_set_current_level(UNUSED s16 arg0, s32 levelNum) {
         return 0;
     }
 
+    // Permanent coins rebuild the counter from the ledger on every full course
+    // load. Area warps bypass this function and preserve the current visit.
+    gMarioState->numCoins = 0;
+    gHudDisplay.coins = 0;
     if (gCurrLevelNum != LEVEL_BOWSER_1 && gCurrLevelNum != LEVEL_BOWSER_2
         && gCurrLevelNum != LEVEL_BOWSER_3) {
-        gMarioState->numCoins = 0;
-        gHudDisplay.coins = 0;
         gCurrCourseStarFlags = save_file_get_star_flags(gCurrSaveFileNum - 1, gCurrCourseNum - 1);
     }
 
@@ -1483,4 +1544,8 @@ s32 lvl_set_current_level(UNUSED s16 arg0, s32 levelNum) {
 s32 lvl_play_the_end_screen_sound(UNUSED s16 arg0, UNUSED s32 arg1) {
     play_sound(SOUND_MENU_THANK_YOU_PLAYING_MY_GAME, gDefaultSoundArgs);
     return 1;
+}
+
+s32 credits_end_wait_for_reset(void) {
+    return (gPlayer1Controller->buttonPressed & START_BUTTON) != 0;
 }

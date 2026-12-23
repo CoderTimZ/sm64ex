@@ -36,6 +36,7 @@ static void bhv_coin_collect_without_contact(void) {
     gMarioState->numCoins += coinValue;
     gMarioState->healCounter += 4 * coinValue;
     SM64AP_CheckCoinCount(gCurrCourseNum, gMarioState->numCoins);
+    SM64AP_CheckGlobalCoinCount();
     spawn_outstanding_permanent_coin_star();
 
     coinStarRequirement = SM64AP_GetCoinStarRequirement(gCurrCourseNum);
@@ -55,38 +56,12 @@ static void bhv_coin_collect_without_contact(void) {
     obj_mark_for_deletion(o);
 }
 
-static bool bhv_coin_should_collect_on_no_despawn_floor(void) {
+static bool bhv_coin_should_collect_on_no_despawn_death_surface(void) {
     if (!SM64AP_NoDespawn()) {
         return false;
     }
 
-    if (o->oFloor != NULL) {
-        if (SURFACE_IS_LETHAL_QUICKSAND(o->oFloor->type)) {
-            return true;
-        }
-
-        switch (o->oFloor->type) {
-            case SURFACE_BURNING:
-            case SURFACE_DEATH_PLANE:
-                return true;
-            default:
-                break;
-        }
-    }
-
-    return o->oFloorHeight < -10000.0f && o->oPosY <= o->oFloorHeight;
-}
-
-static bool bhv_coin_should_collect_on_no_despawn_death_barrier(void) {
-    if (!SM64AP_NoDespawn()) {
-        return false;
-    }
-
-    if (o->oFloor != NULL && o->oFloor->type == SURFACE_DEATH_PLANE) {
-        return o->oPosY < o->oFloorHeight + 2048.0f;
-    }
-
-    return o->oFloor == NULL && o->oFloorHeight < -10000.0f && o->oPosY <= -10000.0f;
+    return obj_reached_mario_death_surface(o, o->oMoveFlags & OBJ_MOVE_MASK_ON_GROUND);
 }
 
 s32 bhv_coin_sparkles_init(void) {
@@ -162,7 +137,7 @@ void bhv_coin_loop(void) {
     cur_obj_update_floor_and_walls();
     cur_obj_if_hit_wall_bounce_away();
     cur_obj_move_standard(-62);
-    if (bhv_coin_should_collect_on_no_despawn_death_barrier()) {
+    if (bhv_coin_should_collect_on_no_despawn_death_surface()) {
         bhv_coin_collect_without_contact();
         return;
     }
@@ -188,10 +163,6 @@ void bhv_coin_loop(void) {
     if (o->oVelY < 0)
         cur_obj_become_tangible();
     if (o->oMoveFlags & OBJ_MOVE_LANDED) {
-        if (bhv_coin_should_collect_on_no_despawn_floor()) {
-            bhv_coin_collect_without_contact();
-            return;
-        }
 #ifndef VERSION_JP
         if (o->oMoveFlags & (OBJ_MOVE_ABOVE_DEATH_BARRIER | OBJ_MOVE_ABOVE_LAVA)) {
 #else
@@ -296,18 +267,26 @@ void spawn_coin_in_formation(s32 sp50, s32 sp54) {
 
 void bhv_coin_formation_init(void) {
     o->oCoinUnkF4 = (o->oBehParams >> 8) & 0xFF;
+    // Coin formations can be rebuilt after an area transition. Restore their
+    // per-slot state so rebuilt children retain their collected appearance.
+    o->oCoinUnkF4 |= (u8) SM64AP_PermanentCoinMask(o, 8, 1);
 }
 
 void bhv_coin_formation_loop(void) {
     s32 bitIndex;
+    // The source can receive coin updates while this formation is unloaded by
+    // draw distance or an instant-area transition.
+    o->oCoinUnkF4 |= (u8) SM64AP_PermanentCoinMask(o, 8, 1);
     switch (o->oAction) {
         case 0:
 #ifndef NODRAWINGDISTANCE
             if (o->oDistanceToMario < 2000.0f) {
 #endif
                 for (bitIndex = 0; bitIndex < 8; bitIndex++) {
-                    if (!(o->oCoinUnkF4 & (1 << bitIndex)))
+                    if (SM64AP_PermanentCoinCollection()
+                        || !(o->oCoinUnkF4 & (1 << bitIndex))) {
                         spawn_coin_in_formation(bitIndex, o->oBehParams2ndByte);
+                    }
                 }
                 o->oAction++;
 #ifndef NODRAWINGDISTANCE
@@ -350,6 +329,7 @@ void coin_inside_boo_act_1(void) {
 void coin_inside_boo_act_0(void) {
     s16 sp26;
     f32 sp20;
+    s32 coinValue = gCurrLevelNum == LEVEL_BBH ? 5 : 1;
     struct Object *parent = o->parentObj;
     cur_obj_become_intangible();
     if (o->oTimer == 0 && gCurrLevelNum == LEVEL_BBH) {
@@ -358,10 +338,10 @@ void coin_inside_boo_act_0(void) {
     }
     obj_copy_pos(o, parent);
     if (parent->oBooDeathStatus == BOO_DEATH_STATUS_DYING) {
-        if (!SM64AP_AssignPermanentCoinOutput(parent, o, 5, 1)) {
-            SM64AP_AssignPermanentCoinSlot(o, parent, 0, 5);
+        if (!SM64AP_AssignPermanentCoinOutput(parent, o, coinValue, 1)) {
+            SM64AP_AssignPermanentCoinSlot(o, parent, 0, coinValue);
         }
-        SM64AP_MarkSpentPermanentCoin(o, 5);
+        SM64AP_MarkSpentPermanentCoin(o, coinValue);
         o->oAction = 1;
         sp26 = gMarioObject->oMoveAngleYaw;
         sp20 = 3.0f;

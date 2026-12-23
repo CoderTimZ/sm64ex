@@ -88,7 +88,7 @@ void bhv_courtyard_boo_triplet_init(void) {
     s32 i;
     struct Object *boo;
 
-    if (!SM64AP_HaveBBH()) {
+    if (!SM64AP_HaveCoinSource(SM64AP_COIN_SOURCE_BOO, LEVEL_CASTLE_COURTYARD)) {
         obj_mark_for_deletion(o);
     } else {
         for (i = 0; i < 3; i++) {
@@ -101,6 +101,11 @@ void bhv_courtyard_boo_triplet_init(void) {
                 MODEL_BOO,
                 bhvGhostHuntBoo
             );
+            SM64AP_FinalizeRelativePermanentCoinSource(
+                boo,
+                sCourtyardBooTripletPositions[i][0],
+                sCourtyardBooTripletPositions[i][1],
+                sCourtyardBooTripletPositions[i][2]);
 
             boo->oMoveAngleYaw = random_u16();
         }
@@ -766,7 +771,8 @@ void bhv_merry_go_round_boo_manager_loop(void) {
                     o->oAction++;
                 }
 
-                if (o->oMerryGoRoundBooManagerNumBoosKilled > 4) {
+                if (o->oMerryGoRoundBooManagerNumBoosKilled > 4
+                    && SM64AP_HaveCoinSource(SM64AP_COIN_SOURCE_BIG_BOO, gCurrLevelNum)) {
                     struct Object *boo = spawn_object(o, MODEL_BOO, bhvMerryGoRoundBigBoo);
                     obj_copy_behavior_params(boo, o);
 
