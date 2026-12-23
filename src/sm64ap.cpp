@@ -59,10 +59,11 @@ extern "C" {
 #include <atomic>
 #include <cmath>
 #include <chrono>
+#include <deque>
 
 // Send pre-serialized storage requests directly through APCpp.
 extern void APSend(std::string request);
-extern AP_NetworkPlayer getPlayer(int team, int slot);
+
 
 #define WARP_NODE_CREDITS_MIN 0xF8 // level_update.c
 #define NUM_PAINTING_LOCKS SM64AP_NUM_PAINTING_LOCKS
@@ -193,6 +194,16 @@ static bool sm64_server_hints_storage_received = false;
 static std::vector<u8> sm64_sign_dialog_text = { DIALOG_CHAR_TERMINATOR };
 static struct DialogEntry sm64_sign_dialog_entry = { 1, 4, 30, 200, sm64_sign_dialog_text.data() };
 static s16 sm64_active_sign_dialog = -1;
+static int sm64_active_sign_player = 0;
+static int64_t sm64_active_sign_location = 0;
+
+struct SM64AP_SignRequest {
+    int player;
+    int64_t location;
+    std::chrono::steady_clock::time_point sent;
+};
+static std::deque<SM64AP_SignRequest> sm64_sign_requests;
+static constexpr auto SM64AP_SIGN_REPLY_WINDOW = std::chrono::seconds(15);
 
 struct SM64APPermanentCoinRecord {
     u8 course;
@@ -524,8 +535,7 @@ int sm64_cost_secondfloordoor = 50;
 int sm64_cost_endlessstairs = 70;
 int sm64_cost_mips1 = 15;
 int sm64_cost_mips2 = 50;
-int msg_frame_duration = 90;
-int cur_msg_frame_duration = msg_frame_duration;
+static int sm64_notification_frames = 0;
 std::queue<int64_t> delayed_queue;
 static std::mutex delayed_queue_mutex;
 
@@ -4368,10 +4378,13 @@ void SM64AP_ReadSign(s16 level, s16 dialog) {
 
     SM64AP_EncodeSignHint(hint.text);
     sm64_active_sign_dialog = dialog;
+    sm64_active_sign_player = hint.locationPlayer;
+    sm64_active_sign_location = hint.location;
     SM64AP_MarkSignExhausted(level * 256 + dialog);
     if (hint.location > 0 && hint.locationPlayer > 0
         && AP_GetConnectionStatus() == AP_ConnectionStatus::Authenticated) {
         std::ostringstream request;
+        sm64_sign_requests.push_back({hint.locationPlayer, hint.location, std::chrono::steady_clock::now()});
         request << "[{\"cmd\":\"CreateHints\",\"player\":" << hint.locationPlayer
                 << ",\"locations\":[" << hint.location << "]}]";
         SM64AP_SendSerializedRequest(request.str());
@@ -4968,6 +4981,8 @@ void SM64AP_SetReplyHandler(AP_SetReply reply) {
 }
 
 void SM64AP_GenericInit() {
+    sm64_notification_frames = 0;
+    sm64_sign_requests.clear();
     sm64_pending_location_checks.clear();
     sm64_location_check_retry_at = {};
     sm64_world_version_received.store(false);
@@ -8871,6 +8886,7 @@ static std::vector<SM64AP_HudMessageLine> SM64AP_WrapHudText(
     const std::vector<u8> &text, s16 maxWidth
 ) {
     std::vector<SM64AP_HudMessageLine> lines;
+    constexpr size_t maxLines = 5;
     const size_t length = text.size() - 1; // Exclude the terminator.
     size_t start = 0;
 
@@ -8913,6 +8929,22 @@ static std::vector<SM64AP_HudMessageLine> SM64AP_WrapHudText(
 
         start = next;
         while (start < length && text[start] == DIALOG_CHAR_SPACE) start++;
+        if (lines.size() == maxLines && start < length) {
+            auto &last = lines.back();
+            last.text.pop_back(); // terminator
+            const u8 dot = SM64AP_EncodeSignCharacter('.');
+            const int dotWidth = SM64AP_GetHudGlyphWidth(dot);
+            if (dotWidth > 0 && maxWidth >= 3 * dotWidth) {
+                while (!last.text.empty() && last.width + 3 * dotWidth > maxWidth) {
+                    last.width -= SM64AP_GetHudGlyphWidth(last.text.back());
+                    last.text.pop_back();
+                }
+                last.text.insert(last.text.end(), 3, dot);
+                last.width += 3 * dotWidth;
+            }
+            last.text.push_back(DIALOG_CHAR_TERMINATOR);
+            break;
+        }
     }
 
     return lines;
@@ -8995,21 +9027,43 @@ static void SM64AP_RenderMessageLine(
     gSPDisplayList(gDisplayListHead++, dl_ia_text_end);
 }
 
-static bool SM64AP_IsUnrelatedSend(const AP_Message *msg) {
-    return msg->type == AP_MessageType::ItemSend
-        && static_cast<const AP_ItemSendMessage *>(msg)->sendPlayer != getPlayer(0, AP_GetPlayerID()).alias;
+static bool SM64AP_IsActiveSignHint(int player, int64_t location) {
+    return sm64_active_sign_dialog != -1 && get_dialog_id() == sm64_active_sign_dialog
+        && gMarioState != nullptr && gMarioState->action == ACT_READING_SIGN
+        && player > 0 && location > 0 && player == sm64_active_sign_player
+        && location == sm64_active_sign_location;
 }
 
-void SM64AP_RenderMessage() {
-    if (!AP_IsMessagePending()) {
-        return;
+static void SM64AP_ExpireSignRequests(std::chrono::steady_clock::time_point now) {
+    while (!sm64_sign_requests.empty() && now - sm64_sign_requests.front().sent > SM64AP_SIGN_REPLY_WINDOW) {
+        sm64_sign_requests.pop_front();
     }
+}
 
-    AP_Message *msg = AP_GetLatestMessage();
-    if (SM64AP_IsUnrelatedSend(msg)) return;
+static bool SM64AP_IsSignReply(const AP_HintMessage &hint) {
+    // Use arrival time so waiting behind another message doesn't expire a reply.
+    SM64AP_ExpireSignRequests(hint.receivedAt);
+    for (auto it = sm64_sign_requests.begin(); it != sm64_sign_requests.end(); ++it) {
+        if (hint.receivedAt >= it->sent && hint.locationPlayer == it->player && hint.locationId == it->location) {
+            sm64_sign_requests.erase(it);
+            return true;
+        }
+    }
+    return SM64AP_IsActiveSignHint(hint.locationPlayer, hint.locationId);
+}
 
-    std::string text;
-    std::vector<SM64AP_HudTextSpan> spans;
+static std::string sm64_notification_text;
+static std::vector<SM64AP_HudTextSpan> sm64_notification_spans;
+static int sm64_notification_player;
+static int64_t sm64_notification_location;
+
+static void SM64AP_FormatNotification(AP_Message *msg) {
+    auto &text = sm64_notification_text;
+    auto &spans = sm64_notification_spans;
+    text.clear();
+    spans.clear();
+    sm64_notification_player = 0;
+    sm64_notification_location = 0;
     auto appendColored = [&](const std::string &part, u32 color) {
         spans.push_back({text.size(), part.size(), color});
         text += part;
@@ -9041,6 +9095,8 @@ void SM64AP_RenderMessage() {
                 static_cast<AP_HintMessage *>(msg);
 
             appendColored(o_msg->item, SM64AP_GetItemTextColor(msg->itemFlags));
+            sm64_notification_player = o_msg->locationPlayer;
+            sm64_notification_location = o_msg->locationId;
             text += " - Hint from ";
             appendColored(o_msg->sendPlayer, SM64AP_PLAYER_TEXT_COLOR);
             text += " to ";
@@ -9058,6 +9114,15 @@ void SM64AP_RenderMessage() {
             break;
         }
 
+        case AP_MessageType::Chat: {
+            auto *chat = static_cast<AP_ChatMessage *>(msg);
+            appendColored(chat->player, SM64AP_PLAYER_TEXT_COLOR);
+            text += " - " + chat->message;
+            break;
+        }
+        case AP_MessageType::ServerChat:
+            text = "Server - " + static_cast<AP_ServerChatMessage *>(msg)->message;
+            break;
         case AP_MessageType::Plaintext:
         default:
             text = msg->text;
@@ -9066,10 +9131,33 @@ void SM64AP_RenderMessage() {
             }
             break;
     }
+}
 
-    if (!text.empty()) {
-        SM64AP_RenderMessageLine(text, spans);
+void SM64AP_RenderMessage() {
+    if (sm64_notification_frames > 0 && !SM64AP_IsActiveSignHint(sm64_notification_player, sm64_notification_location)) {
+        SM64AP_RenderMessageLine(sm64_notification_text, sm64_notification_spans);
     }
+}
+
+static void SM64AP_UpdateNotification() {
+    if (sm64_notification_frames > 0 && --sm64_notification_frames > 0
+        && !SM64AP_IsActiveSignHint(sm64_notification_player, sm64_notification_location)) return;
+
+    sm64_notification_frames = 0;
+    while (auto msg = AP_TakeNextMessage()) {
+        if (msg->type == AP_MessageType::ItemSend
+            && !static_cast<AP_ItemSendMessage *>(msg.get())->sentByLocalPlayer) continue;
+        if (msg->type == AP_MessageType::Hint) {
+            const auto &hint = *static_cast<AP_HintMessage *>(msg.get());
+            SM64AP_MarkSignsForHintLocation(hint.location);
+            if (SM64AP_IsSignReply(hint)) continue;
+        }
+        SM64AP_FormatNotification(msg.get());
+        if (sm64_notification_text.empty()) continue;
+        sm64_notification_frames = msg->type == AP_MessageType::Countdown ? 30 : 90;
+        return;
+    }
+    SM64AP_ExpireSignRequests(std::chrono::steady_clock::now());
 }
 
 void SM64AP_PrintNext() {
@@ -9085,23 +9173,5 @@ void SM64AP_PrintNext() {
         print_text(GFX_DIMENSIONS_FROM_LEFT_EDGE(SCREEN_WIDTH / 2) - 10, SCREEN_HEIGHT / 2, "INCOMPATIBLE WITH");
         print_text(GFX_DIMENSIONS_FROM_LEFT_EDGE(SCREEN_WIDTH / 2) - 10, SCREEN_HEIGHT / 2 - 20, "MOUE RANDO");
     }
-    if (!AP_IsMessagePending()) return;
-    AP_Message* msg = AP_GetLatestMessage();
-    int display_duration = msg_frame_duration;
-    if (SM64AP_IsUnrelatedSend(msg)) {
-        AP_ClearLatestMessage();
-        cur_msg_frame_duration = msg_frame_duration;
-        return;
-    } else if (msg->type == AP_MessageType::Countdown) {
-        display_duration = 30;
-    } else if (msg->type == AP_MessageType::Hint) {
-        SM64AP_MarkSignsForHintLocation(static_cast<AP_HintMessage *>(msg)->location);
-    }
-    int displayed_frames = msg_frame_duration - cur_msg_frame_duration;
-    if (displayed_frames + 1 < display_duration) {
-        cur_msg_frame_duration--;
-    } else {
-        AP_ClearLatestMessage();
-        cur_msg_frame_duration = msg_frame_duration;
-    }
+    SM64AP_UpdateNotification();
 }
